@@ -1,0 +1,120 @@
+{
+  "benchmark": {
+    "n_seeds": 8,
+    "n_regimes": 4,
+    "vocab_size": 256,
+    "chance_accuracy": 0.00390625,
+    "zygote_v2": {
+      "genome_genes": 222,
+      "genome_bytes": 888,
+      "candidate_synapses": 163840,
+      "adult_active_synapses_mean": 49904.0,
+      "pruning_ratio_mean": 0.5347813963890076,
+      "in_session_acc": 0.9296875,
+      "post_wipe_acc": 0.9348958333333334,
+      "by_session_acc": [
+        0.9296875,
+        0.9296875,
+        0.9296875,
+        0.9453125
+      ],
+      "post_wipe_by_regime_acc": [
+        0.984375,
+        0.9739583333333334,
+        0.8802083333333334,
+        0.9010416666666666
+      ],
+      "hab_b_delayed_acc": 0.90625
+    },
+    "byte_transformer": {
+      "params": 59604,
+      "final_loss": 3.926593065261841,
+      "in_session_acc": 0.08984375,
+      "post_wipe_acc": 0.022135416666666668,
+      "by_session_acc": [
+        0.08984375,
+        0.0234375,
+        0.0234375,
+        0.01953125
+      ],
+      "post_wipe_by_regime_acc": [
+        0.015625,
+        0.036458333333333336,
+        0.010416666666666666,
+        0.026041666666666668
+      ]
+    },
+    "byte_gru": {
+      "params": 62624,
+      "final_loss": 3.9565305709838867,
+      "in_session_acc": 0.0546875,
+      "post_wipe_acc": 0.029947916666666668,
+      "by_session_acc": [
+        0.0546875,
+        0.02734375,
+        0.02734375,
+        0.03515625
+      ],
+      "post_wipe_by_regime_acc": [
+        0.03125,
+        0.03125,
+        0.03125,
+        0.026041666666666668
+      ]
+    }
+  },
+  "twins": {
+    "n_pairs": 16,
+    "pure_experience_jaccard_ctx": 0.6007521152496338,
+    "pure_experience_jaccard_out": 0.49378061294555664,
+    "pure_experience_jaccard_combined": 0.557963514328003,
+    "cohort_jaccard_combined_mean": 0.5838912725448608,
+    "cohort_jaccard_combined_std": 0.009946813806891441,
+    "twin_a_stats": {
+      "active_ctx_synapses": 24940.0,
+      "active_out_synapses": 22169.0,
+      "active_total_synapses": 47109.0,
+      "infant_total_synapses": 107270.0,
+      "synapse_density": 0.33827120065689087,
+      "pruning_ratio": 0.5608371496200562,
+      "hf_out_density": 0.6028289794921875,
+      "hm_out_density": 0.0737152099609375,
+      "slag_hf_density": 0.2202911376953125,
+      "scur_hm_density": 0.3697357177734375,
+      "hm_rec_density": 0.23957061767578125,
+      "hf_rec_density": 0.5984001159667969,
+      "hm_autapse_count": 100.3125,
+      "epi_plast_gain": 0.7530584335327148,
+      "epi_mem_gain": 0.9690887928009033,
+      "wm_usage_ema": 0.8577592372894287,
+      "surprise_ema": 0.6653912663459778
+    },
+    "twin_b_stats": {
+      "active_ctx_synapses": 24918.0,
+      "active_out_synapses": 22150.0,
+      "active_total_synapses": 47068.0,
+      "infant_total_synapses": 107270.0,
+      "synapse_density": 0.3379767835140228,
+      "pruning_ratio": 0.561219334602356,
+      "hf_out_density": 0.5509243011474609,
+      "hm_out_density": 0.12504005432128906,
+      "slag_hf_density": 0.1793975830078125,
+      "scur_hm_density": 0.45085906982421875,
+      "hm_rec_density": 0.3154487609863281,
+      "hf_rec_density": 0.4369468688964844,
+      "hm_autapse_count": 116.9375,
+      "epi_plast_gain": 0.6053988933563232,
+      "epi_mem_gain": 0.9737154245376587,
+      "wm_usage_ema": 0.9173104166984558,
+      "surprise_ema": 0.39584821462631226
+    },
+    "cross_swap_256byte": {
+      "twin_a_on_habitat_a": 0.98046875,
+      "twin_b_on_habitat_a": 0.755859375,
+      "random_on_habitat_a": 0.4609375,
+      "twin_a_on_habitat_b": 0.421875,
+      "twin_b_on_habitat_b": 0.6536458730697632,
+      "random_on_habitat_b": 0.3932291567325592
+    }
+  }
+}
