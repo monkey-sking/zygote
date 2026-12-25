@@ -268,4 +268,42 @@ uv run pytest -v
 
 Charts: [results/v5_scaling_multihop.png](results/v5_scaling_multihop.png) · [results/v5_control_marathon.png](results/v5_control_marathon.png)
 
+---
+
+### `v0.5.1` Fair Crucible Audit — Separating True Moat from Math Dividend ([v5_crucible.py](src/zygote/v5_crucible.py))
+
+Following a post-`v0.5` source audit, we ran two strictly controlled crucibles removing every confounder (identical `1024D` sparse `k-WTA` receptors + identical `87.5%` `COL_DIM=32` block mask in Crucible 1; strongly nonlinear quadratic + quadrant-XOR targets that break linear `OnlineRLS` + true living hidden-layer FA & metabolic turnover vs frozen RF in Crucible 2).
+
+#### Crucible 1 — Same-`1024D`, Same-`87.5%` Block-Mask Sequential 2-Hop Continual Learning (`6` domains × `30` chains = `360` edges, silent `B→C_new` rewiring + `16` noise edges, `3` seeds)
+
+| Model | Mean 6-Dom 2-Hop | Domain-1 Retained | D1 Forgetting | Mutated `B→C_new` | Ghost Rate |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **`plain_sparse_delta`** (NO sleep/stiffness/unlock) | **`68.0%`** | **`14.4%`** | **`+85.6%`** | **`80.6%`** | **`0.0%`** |
+| **`zygote_v5_full`** (Full WS + Stiffness + Unlock) | `51.5%` | `6.7%` | `+93.3%` | `75.0%` | `0.0%` |
+| **`no_sleep_dual`** (Dual fast/slow, NO sleep) | `49.4%` | `4.4%` | `+95.6%` | `47.2%` | `0.0%` |
+| **`hebbian_hopfield`** (Outer product, no delta) | `13.0%` | `10.0%` | `+88.9%` | `2.8%` | `13.9%` |
+
+#### Crucible 2 — Strongly Nonlinear 120-Regime Control (`Quadratic xᵀQ_r x + Quadrant XOR`, `hidden=128`, `80 st/reg`, `3` seeds)
+
+| Model | Early MSE (`R1..15`) | Mid MSE (`R51..70`) | **Late MSE (`R101..120`, ↓)** | Latency | Memory | Replacements |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`standard_adam_mlp`** (`hidden=128`, no repl) | `0.6108` | **`0.4864`** | **`0.5088`** | `0.027 ms/st` | `10.5 KB` | — |
+| **`frozen_rf_nlms`** (Frozen RF + NLMS, NO turnover) | **`0.5343`** | `0.5463` | **`0.5473`** | `0.008 ms/st` | `3.5 KB` | `0` |
+| **`zygote_v5_1_living`** (Local FA + Turnover) | `0.5469` | `0.5605` | `0.5705` | `0.021 ms/st` | `4.5 KB` | `1,916` |
+| **`online_rls`** (Linear Only — broken as expected) | `0.5868` | `0.5983` | `0.6167` | `0.007 ms/st` | `0.2 KB` | — |
+| **`continual_backprop`** (*Nature* 2024, `repl=0.002`) | `0.8372` | `0.7849` | `0.8009` | `0.041 ms/st` | `10.5 KB` | `2,316` |
+
+#### Honest Scientific Verdict (`v0.5.1`)
+1. **What IS genuinely proven**:
+   - **`COL_DIM=32` `mx.block_masked_mm` Metal GPU acceleration**: real `4.11×–5.72×` wall-clock speedup over `w * mask` and `1.60×–1.87×` over dense at `N=4,096`.
+   - **High-dimensional sparse `k-WTA` expansion + local Delta Rule (`yi - pred`)**: massively crushes pure Hebbian/Hopfield (`68.0%` vs `13.0%` 2-hop, `80.6%` vs `2.8%` mutation) and achieves **zero stale ghost rate (`0.0%`)** under dynamic edge rewiring.
+   - **Wake-Sleep + stiffness beats dual-weight without sleep** (`+27.8` pts on silent mutation: `75.0%` vs `47.2%`).
+   - **Experience-driven twin differentiation (`v0.1` / `v0.2`)** beats equal-sparsity random-pruning controls by **`+26.1%` to `+51.9%`** when **outer-loop evolution (`Sep-CMA-ES`)** optimizes the developmental rules.
+2. **What was DISPROVEN / exposed as heuristic drag when controlled fairly**:
+   - In Crucible 1 (`360` crowded edges), **`plain_sparse_delta` (`68.0%`) beat `zygote_v5_full` (`51.5%`) by `+16.5` pts** — the heuristic `is_contra` row-decay + dual split misfired on partial `k-WTA` overlaps and caused **more** forgetting on earlier domains (`D1=6.7%` vs `14.4%`).
+   - In Crucible 2 (strongly nonlinear `80 st/reg` control), **`frozen_rf_nlms` (`0.5473`, `0.008 ms`) slightly beat `zygote_v5_1_living` (`0.5705`, `0.021 ms`)**, and **true-gradient `standard_adam_mlp` (`0.5088`) beat both** (while aggressive `repl=0.002` churn hurt `continual_backprop` to `0.8009`).
+   - **Key takeaway for `v0.6`**: stop layering hand-tuned heuristics (`is_contra` thresholds, arbitrary FA+turnover churn). The real open moat is **simpler sparse block-masked delta substrates + outer-loop evolutionary discovery of the plasticity rule itself** (e.g., `Sep-CMA-ES` / `ShinkaEvolve` over the update equation), tested strictly against `plain_sparse_delta`, `frozen_rf_nlms`, and tuned `Adam` / `CBP`!
+
+Chart: [results/v5_crucible.png](results/v5_crucible.png) · Metrics: [results/v5_crucible_metrics.json](results/v5_crucible_metrics.json)
+
 
