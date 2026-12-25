@@ -526,6 +526,7 @@ def build_studio_data(results_dir: str | Path = "results") -> dict[str, Any]:
     v4_showdown_metrics = _load_optional_json(res_path / "v4_showdown_metrics.json")
     v5_metrics = _load_optional_json(res_path / "v5_metrics.json")
     v6_metrics = _load_optional_json(res_path / "v6_metrics.json")
+    v7_metrics = _load_optional_json(res_path / "v7_metrics.json")
 
     v01_data = _build_v01_snapshot(theta_v01, used_default=used_def_v01)
     v02_data = _build_v02_snapshot(theta_v02, used_default=used_def_v02)
@@ -562,6 +563,7 @@ def build_studio_data(results_dir: str | Path = "results") -> dict[str, Any]:
         "v4_showdown_metrics": v4_showdown_metrics,
         "v5_metrics": v5_metrics,
         "v6_metrics": v6_metrics,
+        "v7_metrics": v7_metrics,
         "v01": v01_data,
         "v02": v02_data,
     }
@@ -768,6 +770,7 @@ canvas {
   <button class="tab-btn" data-tab="tab-v04">6. v0.4 硬件真稀疏 · LLM 活体外挂 · RAG 对决</button>
   <button class="tab-btn" data-tab="tab-v05">7. v0.5 块稀疏扩容 · 多跳世界 · 连续控制</button>
   <button class="tab-btn" data-tab="tab-v06">8. v0.6 演化可塑性定律结案</button>
+  <button class="tab-btn" data-tab="tab-v07">9. v0.7 有界OOD · 二连杆机械臂 · 真实字节流</button>
 </nav>
 
 <main class="container">
@@ -1095,6 +1098,28 @@ canvas {
       </div>
     </div>
   </section>
+
+  <!-- TAB 9: v0.7 BOUNDED OOD LAW, REAL LAGRANGIAN ARM & REAL BYTE STREAM -->
+  <section class="tab-panel" id="tab-v07">
+    <div class="grid-4" id="v07KpiCards"></div>
+    <div id="v07Content">
+      <div class="grid-2">
+        <div class="card">
+          <h3>攻关 1：88 B 有界巩固律多尺度 OOD（6/10 域 · N=1024..4096）</h3>
+          <pre id="v07GraphEq" style="background:rgba(15,23,42,0.7);padding:10px;border-radius:8px;font-size:11.5px;color:#5eead4;overflow-x:auto;"></pre>
+          <div id="v07GraphTableWrap" style="margin-top:10px;"></div>
+        </div>
+        <div class="card">
+          <h3>攻关 2：80-Regime 真实拉格朗日二连杆机械臂（5 未见种子）</h3>
+          <div id="v07ArmTableWrap"></div>
+        </div>
+      </div>
+      <div class="card" style="margin-top:16px;">
+        <h3>攻关 3：真实多域非平稳字节流（Python / Markdown EN / JSON / 中文散文）</h3>
+        <div id="v07StreamTableWrap"></div>
+      </div>
+    </div>
+  </section>
 </main>
 
 <script>window.ZYGOTE_DATA = __ZYGOTE_JSON_PAYLOAD__;</script>
@@ -1109,6 +1134,7 @@ canvas {
   const V4M = D.v4_showdown_metrics ?? null;
   const V5 = D.v5_metrics ?? null;
   const V6 = D.v6_metrics ?? null;
+  const V7 = D.v7_metrics ?? null;
 
   function pct(v) { return ((Number(v) || 0) * 100).toFixed(1) + "%"; }
   function fmtInt(n) { return Number(n || 0).toLocaleString("en-US"); }
@@ -2725,6 +2751,56 @@ canvas {
     drawV04();
     drawV05();
     drawV06();
+    drawV07();
+  }
+
+  function drawV07() {
+    const kpi = document.getElementById("v07KpiCards");
+    const box = document.getElementById("v07Content");
+    if (!kpi || !box) return;
+    if (!V7) {
+      kpi.innerHTML = `<div class="card"><div class="kpi-label">v0.7 状态</div><div class="kpi-value">待运行</div></div>`;
+      box.innerHTML = `<div class="card"><p style="color:var(--text-1);font-size:13.5px;">尚未检测到 <code style="font-family:var(--mono);color:var(--teal);">results/v7_metrics.json</code>。</p></div>`;
+      return;
+    }
+    const ge = V7?.graph_study?.eval ?? {};
+    const am = V7?.robot_arm_study?.models ?? {};
+    const sm = V7?.real_stream_study?.models ?? {};
+    const g2k = ge?.["10dom_2048"]?.zygote_v7 ?? {};
+    const g4k = ge?.["10dom_4096"]?.zygote_v7 ?? {};
+    const za = am?.zygote_v7 ?? {};
+    const zs = sm?.zygote_v7_byte ?? {};
+    const ads = sm?.online_adam_byte_mlp ?? {};
+    kpi.innerHTML = `
+      <div class="card"><div class="kpi-label">OOD 10D N=2048 保持/突变</div><div class="kpi-value" style="color:var(--teal);">${pct(g2k.mean_retained_2hop)} / ${pct(g2k.mutated_2hop_acc)}</div><div class="kpi-sub">v0.6 突变 25.0% → 88.9%</div></div>
+      <div class="card"><div class="kpi-label">N=4096 块稀疏提速</div><div class="kpi-value" style="color:var(--teal);">${(g4k.speedup_vs_masked ?? 0).toFixed(2)}×</div><div class="kpi-sub">16.78M 候选 · 保持 ${pct(g4k.mean_retained_2hop)}</div></div>
+      <div class="card"><div class="kpi-label">二连杆机械臂晚期 MSE</div><div class="kpi-value" style="color:var(--teal);">${(za.late_mse ?? 0).toFixed(4)}</div><div class="kpi-sub">${fmtInt(za.control_hz ?? 0)} Hz · 恢复 ${(za.recovery_steps ?? 0).toFixed(1)} 步</div></div>
+      <div class="card"><div class="kpi-label">真实多域字节流 BPB</div><div class="kpi-value" style="color:var(--teal);">${(zs.overall_bpb ?? 0).toFixed(3)}</div><div class="kpi-sub">vs Online Adam ${(ads.overall_bpb ?? 0).toFixed(3)}</div></div>
+    `;
+    const eq = document.getElementById("v07GraphEq"); if (eq) eq.textContent = V7?.graph_study?.equation ?? "";
+    const gw = document.getElementById("v07GraphTableWrap");
+    if (gw) {
+      const tags = ["6dom_1024", "10dom_1024", "10dom_2048", "10dom_4096"];
+      gw.innerHTML = `<table class="data-table"><thead><tr><th>尺度</th><th>v0.7 保持/突变</th><th>Ghost</th><th>origin 保持/突变</th><th>提速</th></tr></thead><tbody>` +
+        tags.map(t => {
+          const z = ge[t]?.zygote_v7 ?? {}; const p = ge[t]?.plain_sparse_delta ?? {};
+          return `<tr><td>${t}</td><td>${pct(z.mean_retained_2hop)} / ${pct(z.mutated_2hop_acc)}</td><td>${pct(z.ghost_rate)}</td><td>${pct(p.mean_retained_2hop)} / ${pct(p.mutated_2hop_acc)}</td><td>${z.speedup_vs_masked ? z.speedup_vs_masked.toFixed(2) + "×" : "—"}</td></tr>`;
+        }).join("") + `</tbody></table>`;
+    }
+    const aw = document.getElementById("v07ArmTableWrap");
+    if (aw) {
+      const ord = ["zygote_v7", "online_rls", "tuned_continual_backprop", "tuned_adam_mlp", "frozen_pretrained_mlp"].filter(k => am[k]);
+      aw.innerHTML = `<table class="data-table"><thead><tr><th>模型</th><th>晚期 MSE ± std</th><th>RMSE</th><th>恢复步</th><th>频率</th><th>内存</th></tr></thead><tbody>` +
+        ord.map(k => `<tr><td>${k}</td><td>${(am[k].late_mse ?? 0).toFixed(4)} ± ${(am[k].late_mse_std ?? 0).toFixed(4)}</td><td>${(am[k].torque_rmse_nm ?? 0).toFixed(2)} N·m</td><td>${(am[k].recovery_steps ?? 0).toFixed(1)}</td><td>${fmtInt(am[k].control_hz ?? 0)} Hz</td><td>${(am[k].footprint_kb ?? 0).toFixed(1)} KB</td></tr>`).join("") +
+        `</tbody></table>`;
+    }
+    const sw = document.getElementById("v07StreamTableWrap");
+    if (sw) {
+      const ord = ["zygote_v7_byte", "online_linear_delta", "online_adam_byte_mlp", "frozen_pretrained_byte_mlp"].filter(k => sm[k]);
+      sw.innerHTML = `<table class="data-table"><thead><tr><th>模型</th><th>总 BPB ↓</th><th>Python</th><th>Markdown EN</th><th>JSON</th><th>中文散文</th><th>延迟</th></tr></thead><tbody>` +
+        ord.map(k => `<tr><td>${k}</td><td>${(sm[k].overall_bpb ?? 0).toFixed(3)}</td><td>${(sm[k].by_domain_bpb?.Python ?? 0).toFixed(3)}</td><td>${(sm[k].by_domain_bpb?.Markdown_EN ?? 0).toFixed(3)}</td><td>${(sm[k].by_domain_bpb?.JSON ?? 0).toFixed(3)}</td><td>${(sm[k].by_domain_bpb?.Chinese_Prose ?? 0).toFixed(3)}</td><td>${(sm[k].step_ms ?? 0).toFixed(3)} ms/B</td></tr>`).join("") +
+        `</tbody></table>`;
+    }
   }
 
   function drawV06() {

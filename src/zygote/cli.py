@@ -111,6 +111,14 @@ def main() -> None:
     p_v6.add_argument("--ctrl-pop", type=int, default=20)
     p_v6.add_argument("--ctrl-gens", type=int, default=28)
 
+    # v0.7 bounded OOD graph law, real Lagrangian 2-link arm & real multi-domain byte stream
+    p_v7 = sub.add_parser("v7-all", help="Run v0.7 bounded graph law, real 2-link arm & real byte stream")
+    p_v7.add_argument("--results-dir", type=str, default="results")
+    p_v7.add_argument("--graph-pop", type=int, default=16)
+    p_v7.add_argument("--graph-gens", type=int, default=20)
+    p_v7.add_argument("--arm-pop", type=int, default=18)
+    p_v7.add_argument("--arm-gens", type=int, default=24)
+
     args = parser.parse_args()
     out = Path(args.results_dir)
 
@@ -201,6 +209,23 @@ def main() -> None:
                 str(args.ctrl_pop),
                 "--ctrl-gens",
                 str(args.ctrl_gens),
+            ]
+        )
+    elif args.cmd == "v7-all":
+        from .v7_runner import main as v7_main
+
+        v7_main(
+            [
+                "--results-dir",
+                str(args.results_dir),
+                "--graph-pop",
+                str(args.graph_pop),
+                "--graph-gens",
+                str(args.graph_gens),
+                "--arm-pop",
+                str(args.arm_pop),
+                "--arm-gens",
+                str(args.arm_gens),
             ]
         )
 

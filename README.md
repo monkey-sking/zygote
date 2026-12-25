@@ -381,6 +381,62 @@ The project hypothesis (**compact evolved DNA + local zero-backprop plasticity o
    - Append-only text-fragment retrieval (`LongMemEval`) belongs to Vector RAG, not `Zygote`.
    - Unbounded bistable sleep sharpening (`tanh`) trades late-stage plasticity on OOD `10`-domain `N=2048` mutations (`25%` vs `100%`)—the clearest open target for future `v0.7` (evolving a state-dependent sharpening schedule or bounded attractor depth on mixed 6/10-domain curricula).
 
-Chart: [results/v6_evolved_law.png](results/v6_evolved_law.png) · Metrics: [results/v6_metrics.json](results/v6_metrics.json) · Offline Studio (Tabs 1–8): [studio/zygote_studio.html](studio/zygote_studio.html)
+Chart: [results/v6_evolved_law.png](results/v6_evolved_law.png) · Metrics: [results/v6_metrics.json](results/v6_metrics.json) · Offline Studio (Tabs 1–9): [studio/zygote_studio.html](studio/zygote_studio.html)
+
+---
+
+## Zygote v0.7 — Bounded OOD Law, Real Lagrangian 2-Link Arm & Real Multi-Domain Byte Stream ([v7_runner.py](src/zygote/v7_runner.py))
+
+Closes all three boundaries surfaced in `v0.6` and steps out of synthetic XOR/graphs into **real rigid-body Lagrangian physics** and **real non-overlapping multi-domain repository byte streams**.
+
+### Quickstart (`v0.7`)
+
+```bash
+uv run zygote v7-all --results-dir results
+uv run python -m zygote.studio_export --results-dir results --out-html studio/zygote_studio.html
+uv run pytest -v
+```
+
+### 1. Goal 1 — Breaking the `v0.6` OOD Over-Consolidation Wall (`88 B` DNA `< 128 B`, [v7_graph_law.py](src/zygote/v7_graph_law.py))
+
+```text
+c_neg = 1 + 3.42·tanh(1.29·||e⁻||)
+ΔW_ij = M_block · [ +0.76·x_i·(e_j^+)^1.14  - 1.37·c_neg·(1+0.44·|W_ij|)·x_i·(e_j^-)^1.15  + 0.07·x_i·y_j ]
+sleep: W ← W + 0.158·tanh(1.04·W)·(1 - 0.20·clip(||W_row||/2.63, 0, 1))   [|W| ≤ 0.70]
+```
+
+| Scale (Held-Out Unseen Seeds) | `Zygote v0.7` Mean / D1 | **`v0.7` Mutated / Ghost** | `plain_sparse_delta` Mean / D1 | `plain` Mutated | `block_masked_mm` Speedup |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **`6dom_1024`** (`5` seeds) | **`96.6 ± 0.9%` / `92.0%`** | **`91.7%` / `1.7%`** | `70.0 ± 1.6%` / `12.7%` | `75.0%` | — |
+| **`10dom_1024`** (`3` seeds) | **`70.1 ± 0.8%` / `70.0%`** | **`55.6%` / `2.8%`** | `40.3 ± 1.1%` / `1.1%` | `19.4%` | — |
+| **`10dom_2048`** (`3` seeds) | **`99.7 ± 0.5%` / `100.0%`** | **`88.9%` / `11.1%`** *(was `25.0%`!)* | `95.3 ± 0.5%` / `73.3%` | `100.0%` | **`2.51×`** |
+| **`10dom_4096`** (`16.78M` syn) | **`100.0 ± 0.0%` / `100.0%`** | `62.5%` / `37.5%` | `100.0%` / `100.0%` | `100.0%` | **`5.32×`** |
+
+### 2. Goal 2 — Real Lagrangian 2-Link Manipulator Inverse Dynamics (`80` Regimes, Payload `0.25–3.5×`, `5` Unseen Seeds, [v7_robot_arm.py](src/zygote/v7_robot_arm.py))
+
+All baselines were fairly tuned on disjoint `val_seeds` (`Adam lr=0.01`, `CBP lr=0.01, rr=5e-4`). `Zygote v0.7` (`40 B` unlocked FA+NLMS law, zero backprop, zero weight transport; **no parameter hit box bounds**):
+
+| Model | Mean MSE | **Late MSE (`R61..80`, ↓)** | Torque RMSE | **Recovery Steps** | Control Loop | Memory |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`Zygote v0.7` (`40 B` FA+NLMS, 0-BP)** | **`0.0561`** | **`0.0553 ± 0.0255`** | **`3.55 N·m`** | **`12.1 st`** | **`40,645 Hz`** | `7.0 KB` |
+| **`Online RLS` (linear)** | `0.0860` | `0.0803 ± 0.0240` | `4.40 N·m` | `15.3 st` | `71,349 Hz` | `0.6 KB` |
+| **`Tuned CBP` (*Nature* 2024, `lr=0.01, rr=5e-4`)** | `0.0963` | `0.0817 ± 0.0277` | `4.66 N·m` | `20.1 st` | `20,547 Hz` | `16.5 KB` |
+| **`Tuned Adam MLP` (`lr=0.01`)** | `0.1408` | `0.1466 ± 0.0377` | `5.63 N·m` | `22.6 st` | `29,736 Hz` | `16.5 KB` |
+| **`Frozen Pretrained MLP`** | `0.3531` | `0.3369 ± 0.0746` | `8.91 N·m` | `24.7 st` | `87,025 Hz` | `5.5 KB` |
+
+### 3. Goal 3 — Real Multi-Domain Non-Stationary Byte Stream (`Python / Markdown EN / JSON / Chinese Prose`, [v7_real_stream.py](src/zygote/v7_real_stream.py))
+
+Zero pretraining, streaming byte-by-byte online adaptation across 3 disjoint corpus offsets (`val`-tuned `OnlineAdamByteMLP lr=0.005`):
+
+| Model | **Overall BPB (↓)** | Switch `1–16B → 49–64B` | Latency | Python | Markdown EN | JSON | **Chinese Prose** |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`Zygote v0.7` (0-BP FA+Dual)** | **`4.718`** | `6.462 →` **`5.470`** | `0.063 ms/B` | `4.746` | **`5.514`** | `2.098` | **`6.514`** |
+| **`Online Linear Delta`** | `5.017` | `6.098 → 5.564` | **`0.022 ms/B`** | `5.261` | `6.106` | `2.098` | `6.604` |
+| **`Online Adam Byte MLP` (Backprop)** | `5.060` | `7.281 → 6.194` | `0.088 ms/B` | **`4.522`** | `5.588` | **`1.788`** | `8.344` |
+| **`Frozen Python-Only MLP`** | `7.974` | `7.927 → 8.305` | `0.007 ms/B` | `4.283` | `7.466` | `4.706` | `15.439` |
+
+*Honest domain split:* `Zygote v0.7` (0-BP) wins overall streaming `BPB` (`4.718` vs `5.060`), runs `28%` faster than `Online Adam`, and crushes high-entropy `Chinese_Prose` domain switches (`6.514` vs `8.344`); `Online Adam` remains slightly sharper on low-entropy structured ASCII (`Python 4.522`, `JSON 1.788`).
+
+Charts: [results/v7_ood_pareto.png](results/v7_ood_pareto.png) · [results/v7_robot_arm.png](results/v7_robot_arm.png) · [results/v7_real_stream.png](results/v7_real_stream.png)
 
 
