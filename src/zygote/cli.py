@@ -97,6 +97,12 @@ def main() -> None:
     p_v4sd.add_argument("--eval-queries", type=int, default=100)
     p_v4sd.add_argument("--lme-items", type=int, default=20)
 
+    # v0.5 native COL_DIM=32 block-sparse cortex scaling, 2-hop world & 120-regime control
+    p_v5 = sub.add_parser("v5-all", help="Run v0.5 scaling law (N=512..4096), 2-hop world & 120-regime control")
+    p_v5.add_argument("--results-dir", type=str, default="results")
+    p_v5.add_argument("--n-chains", type=int, default=100)
+    p_v5.add_argument("--n-regimes", type=int, default=120)
+
     args = parser.parse_args()
     out = Path(args.results_dir)
 
@@ -157,6 +163,19 @@ def main() -> None:
                 str(args.eval_queries),
                 "--lme-items",
                 str(args.lme_items),
+            ]
+        )
+    elif args.cmd == "v5-all":
+        from .v5_experiments import main as v5_main
+
+        v5_main(
+            [
+                "--results-dir",
+                str(args.results_dir),
+                "--n-chains",
+                str(args.n_chains),
+                "--n-regimes",
+                str(args.n_regimes),
             ]
         )
 

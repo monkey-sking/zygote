@@ -209,6 +209,8 @@ uv run python -m zygote.studio_export --results-dir results --out-html studio/zy
 
 ### Honest Assessment: Where `Zygote v0.4` Wins vs Where Vector RAG Wins
 
+> **Transparency Note (post-`v0.4` source audit):** In the bilingual dynamic suite, `zygote_v4` received explicit `entity` / `is_update` slot hints during `teach()` and returned `slot_texts[]` strings to the LLM (not aligned end-to-end latent prefix steering). On unlabelled multi-turn `LongMemEval`, where those hints do not exist, `Zygote v0.4` (`35.0%`) trailed `RAG-Cosine` (`40.0%`). Conclusion: **competing with Vector RAG on append-only text-fragment retrieval is NOT Zygote's native niche** — `v0.5` returns directly to native `COL_DIM=32` block-sparse developmental microcircuits on multi-hop latent-state composition and non-stationary continuous control (domains RAG cannot solve).
+
 - **Where `Zygote v0.4` Wins**:
   - **Dynamic overwrite & stale-fact suppression**: **`80.0%`** Update Override (`+8.0` pts over `RAG-Cosine`, `+32.0` pts over `RAG-RecencyHybrid`) and **`0.0%`** stale hallucination rate (vs `8.0%–14.0%` for append-only RAG).
   - **Fixed-capacity continual scaling**: **`100.0%`** exact/update/post-sleep accuracy up to `M=500` dynamic facts (vs `19.8%` for `v0.3` char-only).
@@ -218,6 +220,52 @@ uv run python -m zygote.studio_export --results-dir results --out-html studio/zy
   - **Raw index latency & memory (`0.038 / 0.118 ms`, `1.9 MB` vs `0.788 / 0.852 ms`, `7.0 MB`)**: plain append-only float32 vectors remain faster and leaner than dual-timescale cortical matrices.
   - **Unstructured verbose multi-turn dialogue (`LongMemEval`)**: without explicit entity/contradiction extraction, `RAG-Cosine` / `RollingSummary` (`40.0%`) slightly edge `Zygote v0.4` (`35.0%`).
 
-Charts: [results/v4_sparse_speedup.png](results/v4_sparse_speedup.png) · [results/v4_showdown_rag.png](results/v4_showdown_rag.png) · Interactive Studio (Tabs 1–6): [studio/zygote_studio.html](studio/zygote_studio.html)
+Charts: [results/v4_sparse_speedup.png](results/v4_sparse_speedup.png) · [results/v4_showdown_rag.png](results/v4_showdown_rag.png) · Interactive Studio (Tabs 1–7): [studio/zygote_studio.html](studio/zygote_studio.html)
+
+---
+
+## Zygote v0.5 — Native `COL_DIM=32` Block-Sparse Scaling Law, 2-Hop Latent World & 120-Regime Continuous Control (Apple M5 Pro / MLX 0.33.0)
+
+Returns directly to `Zygote`'s irreducible bio-developmental niche — **domains where Vector RAG cannot participate**:
+- **Zero `slot_texts[]`**, **zero `entity`/`is_update`/regime-boundary oracle tags**, **zero backpropagation at lifetime/test time**.
+- Single **`960 B` (`240` float32 genes < 2 KB)** developmental DNA ([v5_genome.py](src/zygote/v5_genome.py)) expands dynamically to **`N = 512 / 1,024 / 2,048 / 4,096`** neurons (**up to `16.78M` candidate synapses**) with **`COL_DIM = 32` microcolumn block pruning** executed natively via **`mx.block_masked_mm(..., block_size=32, mask_rhs=...)`** ([v5_cortex.py](src/zygote/v5_cortex.py)).
+- Non-strawman strong baselines ([v5_baselines.py](src/zygote/v5_baselines.py)): faithful **Dohare & Sutton (*Nature* 2024) `ContinualBackpropMLP`** (with per-unit Adam age `t_u` to prevent global-step spike bias!), exact **Sherman-Morrison `OnlineRLS`**, and `StandardAdamMLP`.
+
+### Quickstart (`v0.5`)
+
+```bash
+uv run zygote v5-all --results-dir results --n-chains 100 --n-regimes 120
+uv run python -m zygote.studio_export --results-dir results --out-html studio/zygote_studio.html
+uv run pytest -v
+```
+
+### 1. Scaling Law from the Exact Same `960 B` DNA (`100` 2-Hop Chains = `200` Edges, `87.5%` Block Pruning)
+
+| Scale (`N`) | Active / Candidate Synapses | `1-Hop (A→B)` | **`2-Hop (A→B→C)`** | **`2-Hop Mutated`** | `block_masked_mm` Speedup vs `w*mask` |
+| :---: | :---: | :---: | :---: | :---: | :---: |
+| `512` | `32,768 / 262,144` | `79.0%` | `36.0%` | `48.6%` | `1.19×` |
+| `1,024` | `131,072 / 1,048,576` | **`100.0%`** | **`100.0%`** | **`100.0%`** | `1.20×` |
+| `2,048` | `524,288 / 4,194,304` | **`100.0%`** | **`100.0%`** | **`100.0%`** | **`2.58×`** |
+| `4,096` | **`2,097,152 / 16,777,216`** | **`100.0%`** | **`100.0%`** | **`100.0%`** | **`5.72×`** |
+
+### 2. Battlefield A — 2-Hop Latent-State Compositional Graph World (`100` Chains / `200` Edges, `3` Seeds, `A→C` Never Shown)
+
+| Model | `1-Hop` | **`2-Hop (A→B→C)`** | **`2-Hop Mutated`** | Query Latency | Memory |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **`Zygote v0.5` (`960 B` DNA, 0 backprop)** | **`100.0%`** | **`100.0%`** | **`100.0%`** | **`0.477 ms`** | `1,025 KB` |
+| **`Online RLS` (Sherman-Morrison, `D=128`)** | `87.0%` | `59.7%` | `42.9%` | `0.818 ms` | `192 KB` |
+| **`Continual Backprop` (*Nature* 2024, 8 passes)** | `0.7%` | `1.0%` | `2.9%` | `1.230 ms` | `580 KB` |
+| **`Standard Adam ReLU-MLP` (8 passes)** | `0.0%` | `1.0%` | `1.9%` | `1.251 ms` | `580 KB` |
+
+### 3. Battlefield B — 120-Regime Non-Stationary Continuous Sensorimotor Control (`3` Seeds, Unannounced Flips / Rotations / Gain Jumps)
+
+| Model | Early MSE (`R1..15`) | **Late MSE (`R101..120`, ↓)** | **Recovery Steps (↓)** | Latency | Memory |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **`Online RLS` (linear-adaptive optimal)** | `0.1113` | **`0.1338`** | **`8.5 st`** | `0.009 ms/st` | `0.2 KB` |
+| **`Zygote v0.5` (0-backprop block-sparse)** | `0.1385` | **`0.1478`** | **`8.6 st`** | `0.362 ms/st` | `11.0 KB` |
+| **`Continual Backprop` (*Nature* 2024)** | `0.3109` | `0.2509` | `12.3 st` | `0.042 ms/st` | `5.3 KB` |
+| **`Standard Adam ReLU-MLP`** | `0.3387` | `0.5167` | `18.1 st` | `0.026 ms/st` | `5.3 KB` |
+
+Charts: [results/v5_scaling_multihop.png](results/v5_scaling_multihop.png) · [results/v5_control_marathon.png](results/v5_control_marathon.png)
 
 

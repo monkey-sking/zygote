@@ -524,6 +524,7 @@ def build_studio_data(results_dir: str | Path = "results") -> dict[str, Any]:
     sidecar_metrics = _load_optional_json(res_path / "sidecar_metrics.json")
     v4_sparse_bench = _load_optional_json(res_path / "v4_sparse_bench.json")
     v4_showdown_metrics = _load_optional_json(res_path / "v4_showdown_metrics.json")
+    v5_metrics = _load_optional_json(res_path / "v5_metrics.json")
 
     v01_data = _build_v01_snapshot(theta_v01, used_default=used_def_v01)
     v02_data = _build_v02_snapshot(theta_v02, used_default=used_def_v02)
@@ -558,6 +559,7 @@ def build_studio_data(results_dir: str | Path = "results") -> dict[str, Any]:
         "sidecar_metrics": sidecar_metrics,
         "v4_sparse_bench": v4_sparse_bench,
         "v4_showdown_metrics": v4_showdown_metrics,
+        "v5_metrics": v5_metrics,
         "v01": v01_data,
         "v02": v02_data,
     }
@@ -762,6 +764,7 @@ canvas {
   <button class="tab-btn" data-tab="tab-lesion">4. 脑区切除 (Lesion Ablation) 实验室</button>
   <button class="tab-btn" data-tab="tab-v03">5. v0.3 Wake-Sleep · 抗遗忘马拉松 · Sidecar</button>
   <button class="tab-btn" data-tab="tab-v04">6. v0.4 硬件真稀疏 · LLM 活体外挂 · RAG 对决</button>
+  <button class="tab-btn" data-tab="tab-v05">7. v0.5 块稀疏扩容 · 多跳世界 · 连续控制</button>
 </nav>
 
 <main class="container">
@@ -1043,6 +1046,30 @@ canvas {
       </div>
     </div>
   </section>
+
+  <!-- TAB 7: v0.5 NATIVE BLOCK-SPARSE SCALING, 2-HOP WORLD & 120-REGIME CONTROL -->
+  <section class="tab-panel" id="tab-v05">
+    <div class="grid-4" id="v05KpiCards"></div>
+    <div id="v05Content">
+      <div class="grid-2">
+        <div class="card">
+          <h3>规模律：同一颗 960 B DNA 展开至 N=512..4,096（87.5% 块剪枝）</h3>
+          <canvas id="v05ScaleCanvas" width="560" height="270" style="width:100%;height:auto;"></canvas>
+          <div id="v05ScaleTableWrap" style="margin-top:10px;"></div>
+        </div>
+        <div class="card">
+          <h3>战场 A：2-Hop 潜状态组合图谱世界（A→B→C，零文本槽位）</h3>
+          <canvas id="v05HopCanvas" width="560" height="270" style="width:100%;height:auto;"></canvas>
+          <div id="v05HopTableWrap" style="margin-top:10px;"></div>
+        </div>
+      </div>
+      <div class="card" style="margin-top:16px;">
+        <h3>战场 B：120-Regime 非平稳连续感知-运动控制（无边界提示 · vs Continual Backprop / Online RLS）</h3>
+        <canvas id="v05CtrlCanvas" width="1140" height="260" style="width:100%;height:auto;"></canvas>
+        <div id="v05CtrlTableWrap" style="margin-top:10px;"></div>
+      </div>
+    </div>
+  </section>
 </main>
 
 <script>window.ZYGOTE_DATA = __ZYGOTE_JSON_PAYLOAD__;</script>
@@ -1055,6 +1082,7 @@ canvas {
   const SC = D.sidecar_metrics ?? null;
   const V4S = D.v4_sparse_bench ?? null;
   const V4M = D.v4_showdown_metrics ?? null;
+  const V5 = D.v5_metrics ?? null;
 
   function pct(v) { return ((Number(v) || 0) * 100).toFixed(1) + "%"; }
   function fmtInt(n) { return Number(n || 0).toLocaleString("en-US"); }
@@ -2514,6 +2542,150 @@ canvas {
     drawV04Showdown();
   }
 
+  function drawV05() {
+    const kpi = document.getElementById("v05KpiCards");
+    const box = document.getElementById("v05Content");
+    if (!kpi || !box) return;
+    if (!V5) {
+      kpi.innerHTML = `<div class="card"><div class="kpi-label">v0.5 状态</div><div class="kpi-value">待运行</div></div>`;
+      box.innerHTML = `<div class="card"><p style="color:var(--text-1);font-size:13.5px;">尚未检测到 <code style="font-family:var(--mono);color:var(--teal);">results/v5_metrics.json</code>。运行 <code style="font-family:var(--mono);">uv run zygote v5-all</code> 后重新导出即可查看。</p></div>`;
+      return;
+    }
+    const sc = V5?.scaling_law ?? [];
+    const scTop = sc[sc.length - 1] ?? {};
+    const mh = V5?.multihop_battlefield?.models ?? {};
+    const cm = V5?.control_marathon?.models ?? {};
+    const zMh = mh?.zygote_v5 ?? {};
+    const zCm = cm?.zygote_v5 ?? {};
+    const cbpCm = cm?.continual_backprop ?? {};
+    kpi.innerHTML = `
+      <div class="card"><div class="kpi-label">单一胚胎 DNA 体量</div><div class="kpi-value">${V5?.genome_bytes ?? 960} B</div><div class="kpi-sub">${V5?.d_genome ?? 240} 基因 → N=4,096</div></div>
+      <div class="card"><div class="kpi-label">N=4,096 块稀疏提速</div><div class="kpi-value" style="color:var(--teal);">${(scTop?.speedup_vs_masked ?? 0).toFixed(2)}×</div><div class="kpi-sub">vs w*mask (${fmtInt(scTop?.active_synapses ?? 0)} 活跃突触)</div></div>
+      <div class="card"><div class="kpi-label">2-Hop 组合 / 突变</div><div class="kpi-value" style="color:var(--teal);">${pct(zMh?.acc_2hop)} / ${pct(zMh?.acc_2hop_mutated)}</div><div class="kpi-sub">${V5?.multihop_battlefield?.n_chains ?? 100} 条潜链 · 0 反传</div></div>
+      <div class="card"><div class="kpi-label">120 轮控制晚期 MSE</div><div class="kpi-value" style="color:var(--teal);">${(zCm?.late_mse ?? 0).toFixed(3)}</div><div class="kpi-sub">CBP ${(cbpCm?.late_mse ?? 0).toFixed(3)} · 恢复 ${(zCm?.recovery_steps ?? 0).toFixed(1)} 步</div></div>
+    `;
+
+    // 1. Scaling Law Canvas
+    const cv1 = document.getElementById("v05ScaleCanvas");
+    if (cv1 && sc.length > 0) {
+      const ctx = cv1.getContext("2d");
+      const W = cv1.width, H = cv1.height, pL = 44, pR = 44, pT = 22, pB = 34;
+      ctx.clearRect(0, 0, W, H);
+      const pw = W - pL - pR, ph = H - pT - pB;
+      ctx.strokeStyle = "rgba(148,163,184,0.2)";
+      [0, 0.5, 1.0].forEach(f => {
+        const y = pT + ph * (1 - f);
+        ctx.beginPath(); ctx.moveTo(pL, y); ctx.lineTo(W - pR, y); ctx.stroke();
+        ctx.fillStyle = "#94a3b8"; ctx.font = "11px ui-monospace, monospace";
+        ctx.fillText(Math.round(f * 100) + "%", 6, y + 4);
+      });
+      const drawLine = (vals, maxV, color, dash) => {
+        ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = 2.4; ctx.setLineDash(dash || []);
+        ctx.beginPath();
+        vals.forEach((v, i) => {
+          const x = pL + (sc.length === 1 ? pw / 2 : (i / (sc.length - 1)) * pw);
+          const y = pT + ph * (1 - Math.min(1, Math.max(0, v / maxV)));
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke(); ctx.restore();
+      };
+      drawLine(sc.map(r => r.acc_2hop ?? 0), 1.05, "#14b8a6");
+      drawLine(sc.map(r => r.acc_2hop_mutated ?? 0), 1.05, "#8b5cf6", [5, 4]);
+      const maxSp = Math.max(2, ...sc.map(r => r.speedup_vs_masked ?? 1));
+      drawLine(sc.map(r => r.speedup_vs_masked ?? 1), maxSp * 1.1, "#f59e0b");
+      sc.forEach((r, i) => {
+        const x = pL + (sc.length === 1 ? pw / 2 : (i / (sc.length - 1)) * pw);
+        ctx.fillStyle = "#cbd5e1"; ctx.font = "11px ui-monospace, monospace";
+        ctx.fillText("N=" + r.n_neurons, x - 20, H - 10);
+      });
+      ctx.fillStyle = "#14b8a6"; ctx.fillText("— 2-Hop", pL + 4, 14);
+      ctx.fillStyle = "#8b5cf6"; ctx.fillText("-- Mutated", pL + 74, 14);
+      ctx.fillStyle = "#f59e0b"; ctx.fillText("— Speedup", pL + 162, 14);
+    }
+    const stWrap = document.getElementById("v05ScaleTableWrap");
+    if (stWrap) {
+      stWrap.innerHTML = `<table class="data-table"><thead><tr><th>N</th><th>活跃/候选突触</th><th>1-Hop</th><th>2-Hop</th><th>突变</th><th>提速</th></tr></thead><tbody>` +
+        sc.map(r => `<tr><td>${r.n_neurons}</td><td>${fmtInt(r.active_synapses)} / ${fmtInt(r.candidate_synapses)}</td><td>${pct(r.acc_1hop)}</td><td>${pct(r.acc_2hop)}</td><td>${pct(r.acc_2hop_mutated)}</td><td>${(r.speedup_vs_masked ?? 0).toFixed(2)}×</td></tr>`).join("") +
+        `</tbody></table>`;
+    }
+
+    // 2. Battlefield A Canvas
+    const cv2 = document.getElementById("v05HopCanvas");
+    const mOrder = ["zygote_v5", "online_rls", "continual_backprop", "standard_adam_mlp"].filter(k => mh[k]);
+    const mNames = { zygote_v5: "Zygote v0.5", online_rls: "Online RLS", continual_backprop: "CBP (2024)", standard_adam_mlp: "Adam MLP" };
+    if (cv2 && mOrder.length > 0) {
+      const ctx = cv2.getContext("2d");
+      const W = cv2.width, H = cv2.height, pL = 44, pR = 16, pT = 24, pB = 38;
+      ctx.clearRect(0, 0, W, H);
+      const pw = W - pL - pR, ph = H - pT - pB;
+      const gw = pw / mOrder.length, bw = Math.min(24, gw * 0.24);
+      mOrder.forEach((k, i) => {
+        const cx = pL + i * gw + gw / 2;
+        [["acc_1hop", "#64748b", -bw], ["acc_2hop", "#14b8a6", 0], ["acc_2hop_mutated", "#8b5cf6", bw]].forEach(([f, col, ox]) => {
+          const val = mh[k]?.[f] ?? 0;
+          const bh = ph * Math.min(1, val);
+          ctx.fillStyle = col;
+          ctx.fillRect(cx + ox - bw / 2, pT + ph - bh, bw - 2, bh);
+        });
+        ctx.fillStyle = "#cbd5e1"; ctx.font = "11px sans-serif";
+        ctx.fillText(mNames[k] || k, cx - 32, H - 14);
+      });
+      ctx.font = "11px ui-monospace, monospace";
+      ctx.fillStyle = "#64748b"; ctx.fillText("■ 1-Hop", pL + 4, 14);
+      ctx.fillStyle = "#14b8a6"; ctx.fillText("■ 2-Hop", pL + 74, 14);
+      ctx.fillStyle = "#8b5cf6"; ctx.fillText("■ Mutated", pL + 144, 14);
+    }
+    const htWrap = document.getElementById("v05HopTableWrap");
+    if (htWrap) {
+      htWrap.innerHTML = `<table class="data-table"><thead><tr><th>模型</th><th>1-Hop</th><th>2-Hop</th><th>突变</th><th>延迟</th><th>内存</th></tr></thead><tbody>` +
+        mOrder.map(k => `<tr><td>${mNames[k] || k}</td><td>${pct(mh[k].acc_1hop)}</td><td>${pct(mh[k].acc_2hop)}</td><td>${pct(mh[k].acc_2hop_mutated)}</td><td>${(mh[k].step_ms ?? 0).toFixed(3)} ms</td><td>${(mh[k].footprint_kb ?? 0).toFixed(0)} KB</td></tr>`).join("") +
+        `</tbody></table>`;
+    }
+
+    // 3. Battlefield B Control Marathon Canvas
+    const cv3 = document.getElementById("v05CtrlCanvas");
+    const cOrder = ["zygote_v5", "online_rls", "continual_backprop", "standard_adam_mlp"].filter(k => cm[k]);
+    const cColors = { zygote_v5: "#14b8a6", online_rls: "#38bdf8", continual_backprop: "#f59e0b", standard_adam_mlp: "#fb7185" };
+    if (cv3 && cOrder.length > 0) {
+      const ctx = cv3.getContext("2d");
+      const W = cv3.width, H = cv3.height, pL = 52, pR = 20, pT = 26, pB = 34;
+      ctx.clearRect(0, 0, W, H);
+      const pw = W - pL - pR, ph = H - pT - pB;
+      const maxMse = Math.min(1.2, Math.max(0.4, ...cOrder.flatMap(k => cm[k]?.mse_curve ?? [0.4])));
+      cOrder.forEach(k => {
+        const arr = cm[k]?.mse_curve ?? [];
+        ctx.strokeStyle = cColors[k] || "#94a3b8";
+        ctx.lineWidth = k === "zygote_v5" ? 2.6 : 1.9;
+        ctx.beginPath();
+        arr.forEach((v, i) => {
+          const x = pL + (i / Math.max(arr.length - 1, 1)) * pw;
+          const y = pT + ph * (1 - Math.min(1, v / maxMse));
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+      });
+      ctx.font = "11.5px ui-monospace, monospace";
+      let lx = pL + 6;
+      cOrder.forEach(k => {
+        ctx.fillStyle = cColors[k];
+        const lbl = mNames[k] || k;
+        ctx.fillText("— " + lbl, lx, 15);
+        lx += lbl.length * 8 + 42;
+      });
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText("0.0", 12, pT + ph);
+      ctx.fillText(maxMse.toFixed(1), 12, pT + 10);
+      ctx.fillText("Regime 1", pL, H - 10);
+      ctx.fillText("Regime " + (V5?.control_marathon?.n_regimes ?? 120), W - pR - 72, H - 10);
+    }
+    const ctWrap = document.getElementById("v05CtrlTableWrap");
+    if (ctWrap) {
+      ctWrap.innerHTML = `<table class="data-table"><thead><tr><th>模型</th><th>早期 MSE</th><th>晚期 MSE (R101..120)</th><th>恢复步数</th><th>单步延迟</th><th>内存</th></tr></thead><tbody>` +
+        cOrder.map(k => `<tr><td>${mNames[k] || k}</td><td>${(cm[k].early_mse ?? 0).toFixed(4)}</td><td>${(cm[k].late_mse ?? 0).toFixed(4)}</td><td>${(cm[k].recovery_steps ?? 0).toFixed(1)}</td><td>${(cm[k].step_ms ?? 0).toFixed(3)} ms</td><td>${(cm[k].footprint_kb ?? 0).toFixed(1)} KB</td></tr>`).join("") +
+        `</tbody></table>`;
+    }
+  }
+
   function renderAllActive() {
     drawExpansionChart();
     drawV01();
@@ -2525,6 +2697,7 @@ canvas {
     drawLesionLab();
     drawV03();
     drawV04();
+    drawV05();
   }
 
   initOverview();
