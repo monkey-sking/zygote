@@ -439,4 +439,51 @@ Zero pretraining, streaming byte-by-byte online adaptation across 3 disjoint cor
 
 Charts: [results/v7_ood_pareto.png](results/v7_ood_pareto.png) · [results/v7_robot_arm.png](results/v7_robot_arm.png) · [results/v7_real_stream.png](results/v7_real_stream.png)
 
+---
+
+## Zygote v0.8 (`ZygoteSeq`) — Multi-Timescale Block-Sparse Sequence Model & Long-Range Induction
+
+`ZygoteSeq` ([v8_seq.py](src/zygote/v8_seq.py), [v8_baselines.py](src/zygote/v8_baselines.py), [v8_runner.py](src/zygote/v8_runner.py)) evolves a **`128 B` (32-gene)** zero-backprop sequence plasticity DNA over strictly disjoint real repository byte splits (`train / val / test` separated by `256 B` guard gaps; excluding `v8*`, `cli.py`, `studio_export.py`, `studio_data.json`):
+
+- **`MultiTimescaleStateBank` (`256 D`, `8 × COL_DIM=32`)**: 4 evolvable leaky integrators (`tau = (1.3, 7.6, 28.6, 115.2) B`) + continuous VSA bigram/trigram bindings — shared identically with `OnlineAdamSharedMLP`.
+- **Hardware `COL_DIM=32` Block-Sparse Cortex (`256 → 512`, 75% block-sparse)**: dual-timescale readout + Direct Feedback Alignment (zero `W_outᵀ` weight transport; verified against Metal `mx.block_masked_mm` in [test_v8_seq.py](tests/test_v8_seq.py)).
+- **Fixed `O(1)` Associative Fast-Weight Induction Head (`W_assoc`)**: 3 scales (`order = 2, 4, 6`) × `2` continuous random-projection winner-take-all heads (`512` slots each, pure float32 tensor ops, zero `dict`/hashing) updated by the `v0.7` bounded contradiction-boosted DeltaNet-2 law.
+
+```text
+tau=(1.3, 7.6, 28.6, 115.2) B
+cortex: lr_s=1.47, lr_f=0.71(λ=0.039), lr_FA=0.165, gain=0.69
+W_assoc: c_neg=1+1.58·tanh(1.35·||e⁻||), lr+=(2.50,2.17,0.82), lr-=0.99, cap=1.87
+gates: assoc=(0.90,0.57,0.68), temp=1.09, surp_boost=0.12
+```
+
+### 1. Eval A — Real Multi-Domain Non-Stationary Byte Stream (`3 × 8 × 1,536 B = 36,840` test bytes)
+
+All baselines were fairly tuned on the disjoint `val` split (`OnlineBackpropGRU lr=0.004, BPTT=12`, `OnlineAdamSharedMLP lr=0.003`, `AdaptivePPMByteLM decay=0.995`). `OnlineBackpropGRU` analytical BPTT gradients are verified against `float64` central finite differences (`< 1%`) across every gate.
+
+| Model | **Overall BPB (±std, ↓)** | Python | MD (EN) | JSON | Chinese | Switch `64B → last 64B` | Latency | State RAM |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`Adaptive PPM-5` (`O(T)` hash tables)** | **`3.447 ± 0.029`** | **`3.306`** | **`3.980`** | `1.658` | **`4.845`** | **`4.542 → 3.644`** | **`0.044 ms/B`** | `2,309.3 KB` (`O(T)`) |
+| **`ZygoteSeq v0.8` (0-BP, `W_assoc`)** | **`3.753 ± 0.056`** | `3.668` | `4.253` | `1.763` | `5.330` | `4.839 → 3.794` | `0.527 ms/B` | `4,626.5 KB` (`O(1)`) |
+| **`Online Backprop GRU` (BPTT=12 + Adam)** | `3.997 ± 0.141` | `4.012` | `4.637` | **`1.507`** | `5.830` | `5.828 → 4.139` | `0.236 ms/B` | `822.8 KB` (`O(1)`) |
+| **`Online Adam MLP` (shared `256 D`)** | `4.165 ± 0.104` | `4.127` | `4.778` | `1.642` | `6.112` | `5.651 → 4.200` | `0.172 ms/B` | `773.0 KB` (`O(1)`) |
+| **`Zygote v0.7` (4B short window)** | `4.236 ± 0.096` | `4.163` | `4.837` | `1.922` | `6.021` | `5.643 → 4.344` | `0.101 ms/B` | `320.5 KB` (`O(1)`) |
+| **`ZygoteSeq` (No `W_assoc` ablation)** | `4.583 ± 0.120` | `4.584` | `5.160` | `2.119` | `6.471` | `5.622 → 4.530` | `0.388 ms/B` | `1,542.5 KB` (`O(1)`) |
+| **`Frozen Pretrained GRU` (Python train only)** | `7.869 ± 0.285` | `4.625` | `7.684` | `3.688` | `15.478` | `7.789 → 8.034` | `0.022 ms/B` | `822.8 KB` (`O(1)`) |
+
+### 2. Eval B — Real Long-Range Induction (`n=48`, `L = 64 / 256 / 512 B`) & 1-Shot Post-Mutation Rebind (`n=20`)
+
+| Model | All Cond. BPB (Top-1) | `L=64 B` | `L=256 B` | `L=512 B` | **1-Shot Rebind BPB** | **`P(old)` ↓ / `P(new)` ↑ (Win%)** |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`Adaptive PPM-5` (`O(T)`)** | **`0.717 (94.6%)`** | **`0.744 (93.4%)`** | **`0.690 (95.2%)`** | **`0.716 (95.2%)`** | `2.085` | `29.7% / 24.9% (75.0%)` |
+| **`ZygoteSeq v0.8` (0-BP, `W_assoc`)** | **`1.262 (84.4%)`** | `0.936 (93.4%)` | `1.304 (83.1%)` | `1.531 (77.2%)` | **`0.767`** | **`5.4% / 63.8% (100.0%)`** |
+| **`Zygote v0.7` (4B short window)** | `2.622 (56.3%)` | `2.320 (62.5%)` | `2.668 (53.2%)` | `2.866 (53.1%)` | — | — |
+| **`Online Adam MLP` (shared `256 D`)** | `3.161 (43.2%)` | `3.199 (36.8%)` | `3.095 (50.0%)` | `3.182 (43.5%)` | `6.053` | `6.5% / 7.4% (40.0%)` |
+| **`Online Backprop GRU` (BPTT=12)** | `3.267 (44.0%)` | `3.240 (37.5%)` | `3.179 (48.4%)` | `3.367 (46.2%)` | `6.564` | `3.3% / 6.7% (40.0%)` |
+| **`ZygoteSeq` (No `W_assoc` ablation)** | `3.408 (45.9%)` | `3.316 (42.6%)` | `3.410 (50.8%)` | `3.492 (44.8%)` | `3.196` | `5.3% / 21.0% (90.0%)` |
+
+*Honest verdict:* `ZygoteSeq v0.8` cleanly breaks the `v0.7` short-window ceiling (**`3.753` vs `4.236` on the same `1,536 B` stream / `4.718` in `v0.7`'s `640 B` eval**) and outperforms **every online neural baseline** (`Online Backprop GRU 3.997`, `Online Adam MLP 4.165`, `No W_assoc 4.583`) in overall BPB, cross-domain recovery, long-range identifier induction (`84.4%` vs `44.0%`), and **1-shot contradiction-erased rebinding (`100.0%` win rate, `P(new)=63.8%` vs `P(old)=5.4%`)** inside strictly `O(1)` tensor RAM and zero backprop. Meanwhile, classic **`Adaptive PPM-5`** still leads raw cumulative BPB (`3.447`), unchanged repetition (`94.6%`), and Python-loop latency (`0.044 ms/B`) using unbounded `O(T)` dynamic count tables (but gets stuck on stale counts after mutations: `P(old)=29.7% > P(new)=24.9%`), and **`Online Backprop GRU`** stays sharper on low-entropy `JSON` (`1.507`) with lower per-byte Python latency (`0.236 ms/B` vs `0.527 ms/B`).
+
+Charts: [results/v8_seq_bpb.png](results/v8_seq_bpb.png) · [results/v8_induction_longrange.png](results/v8_induction_longrange.png)
+
+
 

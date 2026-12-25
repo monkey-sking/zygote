@@ -119,6 +119,13 @@ def main() -> None:
     p_v7.add_argument("--arm-pop", type=int, default=18)
     p_v7.add_argument("--arm-gens", type=int, default=24)
 
+    # v0.8 ZygoteSeq multi-timescale block-sparse sequence model
+    p_v8 = sub.add_parser("v8-all", help="Run v0.8 ZygoteSeq evolution, Eval A & Eval B")
+    p_v8.add_argument("--results-dir", type=str, default="results")
+    p_v8.add_argument("--evo-pop", type=int, default=12)
+    p_v8.add_argument("--evo-gens", type=int, default=10)
+    p_v8.add_argument("--seg-len", type=int, default=1536)
+
     args = parser.parse_args()
     out = Path(args.results_dir)
 
@@ -226,6 +233,21 @@ def main() -> None:
                 str(args.arm_pop),
                 "--arm-gens",
                 str(args.arm_gens),
+            ]
+        )
+    elif args.cmd == "v8-all":
+        from .v8_runner import main as v8_main
+
+        v8_main(
+            [
+                "--results-dir",
+                str(args.results_dir),
+                "--evo-pop",
+                str(args.evo_pop),
+                "--evo-gens",
+                str(args.evo_gens),
+                "--seg-len",
+                str(args.seg_len),
             ]
         )
 

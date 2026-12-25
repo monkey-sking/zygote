@@ -527,6 +527,7 @@ def build_studio_data(results_dir: str | Path = "results") -> dict[str, Any]:
     v5_metrics = _load_optional_json(res_path / "v5_metrics.json")
     v6_metrics = _load_optional_json(res_path / "v6_metrics.json")
     v7_metrics = _load_optional_json(res_path / "v7_metrics.json")
+    v8_metrics = _load_optional_json(res_path / "v8_metrics.json")
 
     v01_data = _build_v01_snapshot(theta_v01, used_default=used_def_v01)
     v02_data = _build_v02_snapshot(theta_v02, used_default=used_def_v02)
@@ -564,6 +565,7 @@ def build_studio_data(results_dir: str | Path = "results") -> dict[str, Any]:
         "v5_metrics": v5_metrics,
         "v6_metrics": v6_metrics,
         "v7_metrics": v7_metrics,
+        "v8_metrics": v8_metrics,
         "v01": v01_data,
         "v02": v02_data,
     }
@@ -771,6 +773,7 @@ canvas {
   <button class="tab-btn" data-tab="tab-v05">7. v0.5 块稀疏扩容 · 多跳世界 · 连续控制</button>
   <button class="tab-btn" data-tab="tab-v06">8. v0.6 演化可塑性定律结案</button>
   <button class="tab-btn" data-tab="tab-v07">9. v0.7 有界OOD · 二连杆机械臂 · 真实字节流</button>
+  <button class="tab-btn" data-tab="tab-v08">10. v0.8 ZygoteSeq 多尺度序列 · 长程归纳</button>
 </nav>
 
 <main class="container">
@@ -1120,6 +1123,28 @@ canvas {
       </div>
     </div>
   </section>
+
+  <!-- TAB 10: v0.8 ZYGOTESEQ MULTI-TIMESCALE SEQUENCE & LONG-RANGE INDUCTION -->
+  <section class="tab-panel" id="tab-v08">
+    <div class="grid-4" id="v08KpiCards"></div>
+    <div id="v08Content">
+      <div class="grid-2">
+        <div class="card">
+          <h3>演化 128 B 序列可塑性 DNA（多时间尺度 + W_assoc DeltaNet-2）</h3>
+          <pre id="v08DnaEq" style="background:rgba(15,23,42,0.7);padding:10px;border-radius:8px;font-size:11.5px;color:#5eead4;overflow-x:auto;"></pre>
+          <div id="v08EvalBTableWrap" style="margin-top:10px;"></div>
+        </div>
+        <div class="card">
+          <h3>真实 4B 前缀突变（Stale P(old) vs New P(new)）</h3>
+          <div id="v08MutTableWrap"></div>
+        </div>
+      </div>
+      <div class="card" style="margin-top:16px;">
+        <h3>评测 A：长程真实多域非平稳字节流（严格不重叠 train/val/test · BPB / 恢复 / 内存 / 延迟）</h3>
+        <div id="v08EvalATableWrap"></div>
+      </div>
+    </div>
+  </section>
 </main>
 
 <script>window.ZYGOTE_DATA = __ZYGOTE_JSON_PAYLOAD__;</script>
@@ -1135,6 +1160,7 @@ canvas {
   const V5 = D.v5_metrics ?? null;
   const V6 = D.v6_metrics ?? null;
   const V7 = D.v7_metrics ?? null;
+  const V8 = D.v8_metrics ?? null;
 
   function pct(v) { return ((Number(v) || 0) * 100).toFixed(1) + "%"; }
   function fmtInt(n) { return Number(n || 0).toLocaleString("en-US"); }
@@ -2752,6 +2778,58 @@ canvas {
     drawV05();
     drawV06();
     drawV07();
+    drawV08();
+  }
+
+  function drawV08() {
+    const kpi = document.getElementById("v08KpiCards");
+    const box = document.getElementById("v08Content");
+    if (!kpi || !box) return;
+    if (!V8) {
+      kpi.innerHTML = `<div class="card"><div class="kpi-label">v0.8 状态</div><div class="kpi-value">待运行</div></div>`;
+      box.innerHTML = `<div class="card"><p style="color:var(--text-1);font-size:13.5px;">尚未检测到 <code style="font-family:var(--mono);color:var(--teal);">results/v8_metrics.json</code>。</p></div>`;
+      return;
+    }
+    const am = V8?.eval_a_stream?.models ?? {};
+    const bm = V8?.eval_b_induction?.models ?? {};
+    const mm = V8?.eval_b_mutation?.models ?? {};
+    const zv = am?.zygote_v8_seq ?? {};
+    const v7 = am?.zygote_v7_short4b ?? {};
+    const gru = am?.online_backprop_gru ?? {};
+    const ppm = am?.adaptive_ppm5 ?? {};
+    const zb = bm?.zygote_v8_seq?.all ?? {};
+    kpi.innerHTML = `
+      <div class="card"><div class="kpi-label">ZygoteSeq 总 BPB ↓</div><div class="kpi-value" style="color:var(--teal);">${(zv.overall_bpb ?? 0).toFixed(3)}</div><div class="kpi-sub">v0.7 ${(v7.overall_bpb ?? 0).toFixed(3)} · GRU ${(gru.overall_bpb ?? 0).toFixed(3)}</div></div>
+      <div class="card"><div class="kpi-label">长程归纳 Top-1 (64..512B)</div><div class="kpi-value" style="color:var(--teal);">${pct(zb.top1_acc)}</div><div class="kpi-sub">条件 BPB ${(zb.cond_bpb ?? 0).toFixed(3)}</div></div>
+      <div class="card"><div class="kpi-label">恒定状态内存 (${zv.mem_complexity ?? "O(1)"})</div><div class="kpi-value" style="color:var(--teal);">${((zv.mem_kb ?? 0) / 1024).toFixed(2)} MB</div><div class="kpi-sub">PPM-5 ${(ppm.mem_kb ?? 0).toFixed(1)} KB (${ppm.mem_complexity ?? "O(T)"})</div></div>
+      <div class="card"><div class="kpi-label">单字节流式延迟</div><div class="kpi-value" style="color:var(--teal);">${(zv.step_ms ?? 0).toFixed(3)} ms</div><div class="kpi-sub">零反传 · 零权重传输</div></div>
+    `;
+    const eq = document.getElementById("v08DnaEq"); if (eq) eq.textContent = V8?.dna_equation ?? "";
+    const aw = document.getElementById("v08EvalATableWrap");
+    if (aw) {
+      const ord = ["zygote_v8_seq", "zygote_v8_no_assoc", "adaptive_ppm5", "online_backprop_gru", "online_adam_mlp", "zygote_v7_short4b", "frozen_pretrained_gru"].filter(k => am[k]);
+      aw.innerHTML = `<table class="data-table"><thead><tr><th>模型</th><th>总 BPB ± std ↓</th><th>Python</th><th>MD EN</th><th>JSON</th><th>中文</th><th>切域64B</th><th>延迟</th><th>内存</th></tr></thead><tbody>` +
+        ord.map(k => {
+          const r = am[k];
+          return `<tr><td>${k}</td><td>${(r.overall_bpb ?? 0).toFixed(3)} ± ${(r.overall_bpb_std ?? 0).toFixed(3)}</td><td>${(r.by_domain_bpb?.Python ?? 0).toFixed(3)}</td><td>${(r.by_domain_bpb?.Markdown_EN ?? 0).toFixed(3)}</td><td>${(r.by_domain_bpb?.JSON ?? 0).toFixed(3)}</td><td>${(r.by_domain_bpb?.Chinese_Prose ?? 0).toFixed(3)}</td><td>${(r.post_switch_first64_bpb ?? 0).toFixed(3)}→${(r.post_switch_last64_bpb ?? 0).toFixed(3)}</td><td>${(r.step_ms ?? 0).toFixed(3)}ms</td><td>${(r.mem_kb ?? 0).toFixed(1)}KB (${r.mem_complexity})</td></tr>`;
+        }).join("") + `</tbody></table>`;
+    }
+    const bw = document.getElementById("v08EvalBTableWrap");
+    if (bw) {
+      const ord = ["zygote_v8_seq", "zygote_v8_no_assoc", "adaptive_ppm5", "online_backprop_gru", "online_adam_mlp", "zygote_v7_short4b"].filter(k => bm[k]);
+      bw.innerHTML = `<table class="data-table"><thead><tr><th>模型</th><th>L=64B</th><th>L=256B</th><th>L=512B</th><th>总 BPB (Hit%)</th></tr></thead><tbody>` +
+        ord.map(k => {
+          const r = bm[k];
+          return `<tr><td>${k}</td><td>${(r["64"]?.cond_bpb ?? 0).toFixed(2)} (${pct(r["64"]?.top1_acc)})</td><td>${(r["256"]?.cond_bpb ?? 0).toFixed(2)} (${pct(r["256"]?.top1_acc)})</td><td>${(r["512"]?.cond_bpb ?? 0).toFixed(2)} (${pct(r["512"]?.top1_acc)})</td><td>${(r.all?.cond_bpb ?? 0).toFixed(2)} (${pct(r.all?.top1_acc)})</td></tr>`;
+        }).join("") + `</tbody></table>`;
+    }
+    const mw = document.getElementById("v08MutTableWrap");
+    if (mw) {
+      const ord = ["zygote_v8_seq", "zygote_v8_no_assoc", "adaptive_ppm5", "online_backprop_gru", "online_adam_mlp"].filter(k => mm[k]);
+      mw.innerHTML = `<table class="data-table"><thead><tr><th>模型</th><th>突变 BPB</th><th>重绑 BPB</th><th>旧 P(old) ↓</th><th>新 P(new) ↑</th><th>胜率</th></tr></thead><tbody>` +
+        ord.map(k => `<tr><td>${k}</td><td>${(mm[k].mut_bpb ?? 0).toFixed(3)}</td><td>${(mm[k].rebind_bpb ?? 0).toFixed(3)}</td><td>${pct(mm[k].rebind_p_old)}</td><td>${pct(mm[k].rebind_p_new)}</td><td>${pct(mm[k].rebind_win_rate)}</td></tr>`).join("") +
+        `</tbody></table>`;
+    }
   }
 
   function drawV07() {
