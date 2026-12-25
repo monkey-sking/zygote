@@ -525,6 +525,7 @@ def build_studio_data(results_dir: str | Path = "results") -> dict[str, Any]:
     v4_sparse_bench = _load_optional_json(res_path / "v4_sparse_bench.json")
     v4_showdown_metrics = _load_optional_json(res_path / "v4_showdown_metrics.json")
     v5_metrics = _load_optional_json(res_path / "v5_metrics.json")
+    v6_metrics = _load_optional_json(res_path / "v6_metrics.json")
 
     v01_data = _build_v01_snapshot(theta_v01, used_default=used_def_v01)
     v02_data = _build_v02_snapshot(theta_v02, used_default=used_def_v02)
@@ -560,6 +561,7 @@ def build_studio_data(results_dir: str | Path = "results") -> dict[str, Any]:
         "v4_sparse_bench": v4_sparse_bench,
         "v4_showdown_metrics": v4_showdown_metrics,
         "v5_metrics": v5_metrics,
+        "v6_metrics": v6_metrics,
         "v01": v01_data,
         "v02": v02_data,
     }
@@ -765,6 +767,7 @@ canvas {
   <button class="tab-btn" data-tab="tab-v03">5. v0.3 Wake-Sleep · 抗遗忘马拉松 · Sidecar</button>
   <button class="tab-btn" data-tab="tab-v04">6. v0.4 硬件真稀疏 · LLM 活体外挂 · RAG 对决</button>
   <button class="tab-btn" data-tab="tab-v05">7. v0.5 块稀疏扩容 · 多跳世界 · 连续控制</button>
+  <button class="tab-btn" data-tab="tab-v06">8. v0.6 演化可塑性定律结案</button>
 </nav>
 
 <main class="container">
@@ -1070,6 +1073,28 @@ canvas {
       </div>
     </div>
   </section>
+
+  <!-- TAB 8: v0.6 EVOLVED LOCAL PLASTICITY LAWS -->
+  <section class="tab-panel" id="tab-v06">
+    <div class="grid-4" id="v06KpiCards"></div>
+    <div id="v06Content">
+      <div class="grid-2">
+        <div class="card">
+          <h3>演化发现的局部可塑性方程（72 B 图定律 / 60 B 控制定律）</h3>
+          <pre id="v06GraphEq" style="background:rgba(15,23,42,0.7);padding:12px;border-radius:8px;font-size:12px;color:#5eead4;overflow-x:auto;"></pre>
+          <pre id="v06CtrlEq" style="background:rgba(15,23,42,0.7);padding:12px;border-radius:8px;font-size:12px;color:#93c5fd;overflow-x:auto;margin-top:10px;"></pre>
+        </div>
+        <div class="card">
+          <h3>Held-Out 5 种子 2-Hop 持续学习 & OOD 10 域泛化</h3>
+          <div id="v06GraphTableWrap"></div>
+        </div>
+      </div>
+      <div class="card" style="margin-top:16px;">
+        <h3>Held-Out 5 种子强非线性 120 轮控制（锁定 4→128 ReLU→2）</h3>
+        <div id="v06CtrlTableWrap"></div>
+      </div>
+    </div>
+  </section>
 </main>
 
 <script>window.ZYGOTE_DATA = __ZYGOTE_JSON_PAYLOAD__;</script>
@@ -1083,6 +1108,7 @@ canvas {
   const V4S = D.v4_sparse_bench ?? null;
   const V4M = D.v4_showdown_metrics ?? null;
   const V5 = D.v5_metrics ?? null;
+  const V6 = D.v6_metrics ?? null;
 
   function pct(v) { return ((Number(v) || 0) * 100).toFixed(1) + "%"; }
   function fmtInt(n) { return Number(n || 0).toLocaleString("en-US"); }
@@ -2698,6 +2724,54 @@ canvas {
     drawV03();
     drawV04();
     drawV05();
+    drawV06();
+  }
+
+  function drawV06() {
+    const kpi = document.getElementById("v06KpiCards");
+    const box = document.getElementById("v06Content");
+    if (!kpi || !box) return;
+    if (!V6) {
+      kpi.innerHTML = `<div class="card"><div class="kpi-label">v0.6 状态</div><div class="kpi-value">待运行</div></div>`;
+      box.innerHTML = `<div class="card"><p style="color:var(--text-1);font-size:13.5px;">尚未检测到 <code style="font-family:var(--mono);color:var(--teal);">results/v6_metrics.json</code>。</p></div>`;
+      return;
+    }
+    const gt = V6?.eval?.graph_test ?? {};
+    const ct = V6?.eval?.ctrl_test ?? {};
+    const ood = V6?.eval?.graph_ood ?? {};
+    const zg = gt?.zygote_v6_evolved ?? {};
+    const pg = gt?.plain_sparse_delta ?? {};
+    const zc = ct?.zygote_v6_evolved_ctrl ?? {};
+    const ac = ct?.standard_adam_mlp ?? {};
+    const cc = ct?.tuned_continual_backprop ?? {};
+    kpi.innerHTML = `
+      <div class="card"><div class="kpi-label">图定律 Mean6 (5 未见种子)</div><div class="kpi-value" style="color:var(--teal);">${pct(zg.mean6_retained_2hop)}</div><div class="kpi-sub">vs plain ${pct(pg.mean6_retained_2hop)} (+${((zg.mean6_retained_2hop - pg.mean6_retained_2hop)*100).toFixed(1)} pp)</div></div>
+      <div class="card"><div class="kpi-label">图定律 D1 保留</div><div class="kpi-value" style="color:var(--teal);">${pct(zg.d1_retained_2hop)}</div><div class="kpi-sub">vs plain ${pct(pg.d1_retained_2hop)} · 72 B DNA</div></div>
+      <div class="card"><div class="kpi-label">控制晚期 MSE (5 未见种子)</div><div class="kpi-value" style="color:var(--teal);">${(zc.late_mse ?? 0).toFixed(4)}</div><div class="kpi-sub">CBP ${(cc.late_mse ?? 0).toFixed(4)} · Adam ${(ac.late_mse ?? 0).toFixed(4)}</div></div>
+      <div class="card"><div class="kpi-label">控制单步延迟</div><div class="kpi-value">${(zc.step_ms ?? 0).toFixed(3)} ms</div><div class="kpi-sub">CBP ${(cc.step_ms ?? 0).toFixed(3)} ms · 60 B DNA</div></div>
+    `;
+    const gEq = document.getElementById("v06GraphEq"); if (gEq) gEq.textContent = V6.graph_equation ?? "";
+    const cEq = document.getElementById("v06CtrlEq"); if (cEq) cEq.textContent = V6.ctrl_equation ?? "";
+    const gw = document.getElementById("v06GraphTableWrap");
+    if (gw) {
+      const o1 = ood?.ood_10dom_1024 ?? {};
+      const o2 = ood?.ood_10dom_2048 ?? {};
+      gw.innerHTML = `<table class="data-table"><thead><tr><th>评测集</th><th>模型</th><th>均值 2-Hop</th><th>D1 保留</th><th>突变</th><th>Ghost</th></tr></thead><tbody>` +
+        `<tr><td>6-Dom Test (5s)</td><td>Zygote v0.6</td><td>${pct(zg.mean6_retained_2hop)}</td><td>${pct(zg.d1_retained_2hop)}</td><td>${pct(zg.mutated_2hop_acc)}</td><td>${pct(zg.ghost_rate)}</td></tr>` +
+        `<tr><td>6-Dom Test (5s)</td><td>plain_sparse_delta</td><td>${pct(pg.mean6_retained_2hop)}</td><td>${pct(pg.d1_retained_2hop)}</td><td>${pct(pg.mutated_2hop_acc)}</td><td>${pct(pg.ghost_rate)}</td></tr>` +
+        `<tr><td>OOD 10D N=1024</td><td>Zygote v0.6</td><td>${pct(o1.zygote_v6_evolved?.mean6_retained_2hop)}</td><td>${pct(o1.zygote_v6_evolved?.d1_retained_2hop)}</td><td>${pct(o1.zygote_v6_evolved?.mutated_2hop_acc)}</td><td>${pct(o1.zygote_v6_evolved?.ghost_rate)}</td></tr>` +
+        `<tr><td>OOD 10D N=1024</td><td>plain_sparse_delta</td><td>${pct(o1.plain_sparse_delta?.mean6_retained_2hop)}</td><td>${pct(o1.plain_sparse_delta?.d1_retained_2hop)}</td><td>${pct(o1.plain_sparse_delta?.mutated_2hop_acc)}</td><td>${pct(o1.plain_sparse_delta?.ghost_rate)}</td></tr>` +
+        `<tr><td>OOD 10D N=2048</td><td>Zygote v0.6</td><td>${pct(o2.zygote_v6_evolved?.mean6_retained_2hop)}</td><td>${pct(o2.zygote_v6_evolved?.d1_retained_2hop)}</td><td>${pct(o2.zygote_v6_evolved?.mutated_2hop_acc)}</td><td>${pct(o2.zygote_v6_evolved?.ghost_rate)}</td></tr>` +
+        `<tr><td>OOD 10D N=2048</td><td>plain_sparse_delta</td><td>${pct(o2.plain_sparse_delta?.mean6_retained_2hop)}</td><td>${pct(o2.plain_sparse_delta?.d1_retained_2hop)}</td><td>${pct(o2.plain_sparse_delta?.mutated_2hop_acc)}</td><td>${pct(o2.plain_sparse_delta?.ghost_rate)}</td></tr>` +
+        `</tbody></table>`;
+    }
+    const cw = document.getElementById("v06CtrlTableWrap");
+    if (cw) {
+      const ord = ["zygote_v6_evolved_ctrl", "tuned_continual_backprop", "standard_adam_mlp", "frozen_rf_nlms", "online_rls"].filter(k => ct[k]);
+      cw.innerHTML = `<table class="data-table"><thead><tr><th>模型 (锁定 4→128 ReLU→2)</th><th>早期 MSE</th><th>晚期 MSE ± std</th><th>单步延迟</th><th>替换次数</th></tr></thead><tbody>` +
+        ord.map(k => `<tr><td>${k}</td><td>${(ct[k].early_mse ?? 0).toFixed(4)}</td><td>${(ct[k].late_mse ?? 0).toFixed(4)} ± ${(ct[k].late_mse_std ?? 0).toFixed(4)}</td><td>${(ct[k].step_ms ?? 0).toFixed(3)} ms</td><td>${ct[k].total_replacements ?? 0}</td></tr>`).join("") +
+        `</tbody></table>`;
+    }
   }
 
   initOverview();

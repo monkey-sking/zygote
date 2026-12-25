@@ -103,6 +103,14 @@ def main() -> None:
     p_v5.add_argument("--n-chains", type=int, default=100)
     p_v5.add_argument("--n-regimes", type=int, default=120)
 
+    # v0.6 zero-loophole evolutionary discovery of local plasticity laws
+    p_v6 = sub.add_parser("v6-all", help="Run v0.6 evolutionary plasticity law discovery + held-out/OOD eval")
+    p_v6.add_argument("--results-dir", type=str, default="results")
+    p_v6.add_argument("--graph-pop", type=int, default=16)
+    p_v6.add_argument("--graph-gens", type=int, default=22)
+    p_v6.add_argument("--ctrl-pop", type=int, default=20)
+    p_v6.add_argument("--ctrl-gens", type=int, default=28)
+
     args = parser.parse_args()
     out = Path(args.results_dir)
 
@@ -176,6 +184,23 @@ def main() -> None:
                 str(args.n_chains),
                 "--n-regimes",
                 str(args.n_regimes),
+            ]
+        )
+    elif args.cmd == "v6-all":
+        from .v6_evolved_plasticity import main as v6_main
+
+        v6_main(
+            [
+                "--results-dir",
+                str(args.results_dir),
+                "--graph-pop",
+                str(args.graph_pop),
+                "--graph-gens",
+                str(args.graph_gens),
+                "--ctrl-pop",
+                str(args.ctrl_pop),
+                "--ctrl-gens",
+                str(args.ctrl_gens),
             ]
         )
 

@@ -306,4 +306,81 @@ Following a post-`v0.5` source audit, we ran two strictly controlled crucibles r
 
 Chart: [results/v5_crucible.png](results/v5_crucible.png) · Metrics: [results/v5_crucible_metrics.json](results/v5_crucible_metrics.json)
 
+---
+
+## Zygote v0.6 — Final Scientific Report: Zero-Loophole Evolutionary Discovery of Local Plasticity Laws ([v6_evolved_plasticity.py](src/zygote/v6_evolved_plasticity.py))
+
+Removes every hand-tuned heuristic threshold, embeds the `v0.5.1` champions **bit-for-bit identically at the origin (`z = 0`)**, enforces strict **disjoint Train / Val / 5-Seed Held-Out Test / OOD** splits (verified by unit tests), and lets `Sep-CMA-ES` discover compact local plasticity equations directly.
+
+### Quickstart (`v0.6`)
+
+```bash
+uv run zygote v6-all --results-dir results
+uv run python -m zygote.studio_export --results-dir results --out-html studio/zygote_studio.html
+uv run pytest -v
+```
+
+### 1. Discovered Mathematical Laws (Readable Gene Translation)
+
+#### A. Graph Plasticity Law (**`72 B` DNA**, `18` float32 genes; origin == `plain_sparse_delta`)
+
+```text
+ΔW_ij = M_block · [ +1.249·x_i·(e_j^+)^1.22  - 1.631·x_i·(e_j^-)^0.94  + 0.299·x_i·y_j ]
+shield_ij = 1.0                                      # evolution turned complex stiffness shield OFF
+sleep: W ← (1 - 0.044)·W + 0.183·tanh(1.31·W)       # evolution discovered bistable attractor sharpening!
+row_norm_cap = 3.07, gain_rec = 1.33, hop1_leak = 0.072
+```
+
+- **Key insight**: Evolution **discarded** our hand-coded stiffness shield (`prot = 0.0`) and **invented** a smooth 1-line **bistable synaptic consolidation map** (`0.956·W + 0.183·tanh(1.31·W)`) paired with asymmetric superlinear write (`(e^+)^1.22`), stronger erase (`-1.631`), and gentle Hebbian anchoring (`+0.299·x_i·y_j`).
+
+#### B. Control Plasticity Law (**`60 B` DNA**, `15` float32 genes; locked `4 → 128 ReLU → 2`; origin == `frozen_rf_nlms`)
+
+```text
+η_eff = 0.097 / (0.361 + ||h||²)
+ΔW_slow = η_eff · h_eff ⊗ e                          # precond_mix = 0.459 (per-unit firing-variance scaling)
+W_fast = 0                                           # evolution turned dual fast readout OFF
+ΔW_in = 0.2500 · x ⊗ (e·B_fb ⊙ 1[h>0])               # fixed random Feedback Alignment (no W_outᵀ transport!)
+turnover_rate = 0                                    # evolution turned metabolic turnover OFF
+```
+
+- **Honest bound note**: `lr_fa = 0.25`, `b_fa_scale = 2.0`, `rf_cap = 6.0`, and `b_in_lr = 0.05` hit their configured search bounds—meaning evolution strongly pushed toward **fast direct Feedback Alignment with nearly frozen input biases `b_in`** + **variance-preconditioned NLMS readout**, while rejecting turnover churn (`turnover_rate = 0`).
+
+### 2. Held-Out 5 Unseen Test Seeds (`mean ± std`) & OOD Generalization
+
+#### Graph Crucible (`1024D / 87.5%` `COL_DIM=32` Block-Sparse 2-Hop Continual, Zero Backprop)
+
+| Split | Model | Mean 2-Hop | Domain-1 Retained | Mutated `B→C_new` | Ghost Rate |
+| :--- | :--- | :---: | :---: | :---: | :---: |
+| **Test (6 Dom, 5 unseen seeds)** | **`Zygote v0.6` Evolved (`72 B`)** | **`97.0 ± 1.1%`** | **`90.7 ± 3.9%`** | **`88.3 ± 4.1%`** | `3.3%` |
+| **Test (6 Dom, 5 unseen seeds)** | `plain_sparse_delta` (origin) | `70.0 ± 1.6%` | `12.7 ± 4.4%` | `75.0 ± 11.8%` | `0.0%` |
+| **OOD (10 Dom = 600 edges, `N=1024`)** | **`Zygote v0.6` Evolved** | **`65.2 ± 1.1%`** | **`64.4%`** | **`33.3%`** | `13.9%` |
+| **OOD (10 Dom = 600 edges, `N=1024`)** | `plain_sparse_delta` | `40.3 ± 1.1%` | `1.1%` | `19.4%` | `0.0%` |
+| **OOD (10 Dom = 600 edges, `N=2048`)** | **`Zygote v0.6` Evolved** | **`99.3 ± 0.5%`** | **`100.0%`** | `25.0%`* | `75.0%`* |
+| **OOD (10 Dom = 600 edges, `N=2048`)** | `plain_sparse_delta` | `95.3 ± 0.5%` | `73.3%` | **`100.0%`** | **`0.0%`** |
+
+*\*Honest OOD stability-plasticity catch:* At `N=2048`, 10 sequential cycles of bistable `0.956·W + 0.183·tanh(1.31·W)` sharpening drove `D1` retention to **`100.0%`** (`mean10 = 99.3%`), but deepened the attractor wells enough to resist silent `B→C_new` rewiring (`25.0%`, `ghost = 75.0%`) vs `plain_sparse_delta`'s `100.0%`.
+
+#### Nonlinear Control Crucible (`120` Regimes × `80` Steps, `5` Unseen Seeds, Locked `4 → 128 ReLU → 2`)
+
+| Model | Early MSE (`R1..15`) | **Late MSE (`R101..120`, ↓)** | Latency | Replacements |
+| :--- | :---: | :---: | :---: | :---: |
+| **`Zygote v0.6` Evolved (`60 B` FA + Precond NLMS)** | **`0.4467`** | **`0.4088 ± 0.0202`** | `0.035 ms/st` | `0` |
+| **`tuned_continual_backprop`** (*Nature* 2024, val-tuned `rr=1e-4`) | `0.6074` | `0.4848 ± 0.0300` | `0.071 ms/st` | `121` |
+| **`standard_adam_mlp`** (true backprop) | `0.5974` | `0.5003 ± 0.0254` | `0.049 ms/st` | `0` |
+| **`frozen_rf_nlms`** (origin baseline) | `0.5115` | `0.5370 ± 0.0219` | **`0.020 ms/st`** | `0` |
+| **`online_rls`** (linear only) | `0.5707` | `0.6065 ± 0.0301` | `0.016 ms/st` | `0` |
+
+### Final Scientific Conclusion (`v0.1 → v0.6`)
+
+The project hypothesis (**compact evolved DNA + local zero-backprop plasticity on native block-sparse microcircuits**) is **confirmed under strict zero-loophole validation** — with one crucial twist revealed by `v0.5.1 → v0.6`:
+1. **Hand-tuned bio-heuristics lose to clean math (`v0.5.1`)**, **but outer-loop evolution over smooth local equations crushes both hand-tuned heuristics AND strong gradient baselines (`v0.6`)**:
+   - On 6-domain continual 2-hop composition: **`+27.0 pp`** mean accuracy and **`+78.0 pp`** Domain-1 retention over `plain_sparse_delta` (`97.0%` vs `70.0%`, `90.7%` vs `12.7%`) using a **`72 B` evolved plasticity law**.
+   - On 120-regime strongly nonlinear control (locked `4 → 128 ReLU → 2`): **`−15.7%` lower MSE and `2.0×` faster** than val-tuned *Nature* 2024 `ContinualBackpropMLP`, and **`−18.3%` lower MSE and `1.4×` faster** than `StandardAdamMLP`, using a **`60 B` evolved FA + preconditioned NLMS law** with zero weight transport and zero backprop.
+2. **Real hardware advantage**: `COL_DIM=32` `mx.block_masked_mm` achieves **`4.11×–5.72×`** speedup over `w * mask` and **`1.60×–1.87×`** over dense at `N=4,096`.
+3. **Clear boundary conditions (never overclaim)**:
+   - Append-only text-fragment retrieval (`LongMemEval`) belongs to Vector RAG, not `Zygote`.
+   - Unbounded bistable sleep sharpening (`tanh`) trades late-stage plasticity on OOD `10`-domain `N=2048` mutations (`25%` vs `100%`)—the clearest open target for future `v0.7` (evolving a state-dependent sharpening schedule or bounded attractor depth on mixed 6/10-domain curricula).
+
+Chart: [results/v6_evolved_law.png](results/v6_evolved_law.png) · Metrics: [results/v6_metrics.json](results/v6_metrics.json) · Offline Studio (Tabs 1–8): [studio/zygote_studio.html](studio/zygote_studio.html)
+
 
