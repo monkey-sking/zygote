@@ -1,0 +1,103 @@
+{
+  "benchmark": {
+    "n_seeds": 10,
+    "total_steps": 300,
+    "reversal_interval": 60,
+    "session_len": 12,
+    "reversal_times": [
+      60,
+      120,
+      180,
+      240
+    ],
+    "reset_step1_indices": [
+      12,
+      24,
+      36,
+      48,
+      72,
+      84,
+      96,
+      108,
+      132,
+      144,
+      156,
+      168,
+      192,
+      204,
+      216,
+      228,
+      252,
+      264,
+      276,
+      288
+    ],
+    "zygote": {
+      "genome_genes": 208,
+      "genome_bytes": 832,
+      "overall_accuracy": 0.8829999566078186,
+      "post_session_reset_step1_accuracy": 0.9599999785423279,
+      "post_reversal_adaptation_steps": 11.0,
+      "pruning_ratio": 0.4235032439231873,
+      "adult_edge_density": 0.3337222933769226,
+      "mean_ticks": 2.0
+    },
+    "mini_transformer": {
+      "params": 3678,
+      "final_ce": 0.23077920079231262,
+      "overall_accuracy": 0.7846666574478149,
+      "post_session_reset_step1_accuracy": 0.5299999713897705,
+      "post_reversal_adaptation_steps": 6.75
+    },
+    "static_rnn": {
+      "params": 2246,
+      "final_ce": 0.20248757302761078,
+      "overall_accuracy": 0.8753333687782288,
+      "post_session_reset_step1_accuracy": 0.45500001311302185,
+      "post_reversal_adaptation_steps": 5.25
+    }
+  },
+  "twins": {
+    "n_pairs": 16,
+    "dev_steps": 400,
+    "pure_experience_jaccard_divergence": 0.7801204919815063,
+    "cohort_jaccard_divergence_mean": 0.7788475155830383,
+    "cohort_jaccard_divergence_std": 0.0032378933392465115,
+    "twin_a_stats": {
+      "edge_density_mean": 0.236289381980896,
+      "edge_density_std": 0.0,
+      "pruning_ratio_mean": 0.5918623805046082,
+      "recurrent_hh_ratio_mean": 0.9455246925354004,
+      "recurrent_hh_ratio_std": 0.00661783292889595,
+      "hmem_rec_ratio_mean": 0.0,
+      "reflex_ratio_mean": 0.054320987313985825,
+      "inhibitory_edge_ratio_mean": 0.3401234745979309,
+      "inhibitory_edge_ratio_std": 0.002690676599740982,
+      "epigenetic_plasticity_gain_mean": 0.14531239867210388,
+      "epigenetic_plasticity_gain_std": 0.020714597776532173,
+      "epigenetic_rec_gain_mean": 0.03879973292350769
+    },
+    "twin_b_stats": {
+      "edge_density_mean": 0.236289381980896,
+      "edge_density_std": 0.0,
+      "pruning_ratio_mean": 0.5918623805046082,
+      "recurrent_hh_ratio_mean": 0.757253110408783,
+      "recurrent_hh_ratio_std": 0.002425331622362137,
+      "hmem_rec_ratio_mean": 0.3979938328266144,
+      "reflex_ratio_mean": 0.0057098763063549995,
+      "inhibitory_edge_ratio_mean": 0.16620370745658875,
+      "inhibitory_edge_ratio_std": 0.010094764642417431,
+      "epigenetic_plasticity_gain_mean": 0.011874578893184662,
+      "epigenetic_plasticity_gain_std": 8.111372153507546e-05,
+      "epigenetic_rec_gain_mean": 0.3616783618927002
+    },
+    "cross_swap": {
+      "twin_a_on_habitat_a": 0.8776041865348816,
+      "twin_a_rst1_on_habitat_a": 1.0,
+      "twin_b_on_habitat_a": 0.7648437023162842,
+      "twin_b_rst1_on_habitat_a": 0.9921875,
+      "twin_a_on_habitat_b": 0.421875,
+      "twin_b_on_habitat_b": 0.949999988079071
+    }
+  }
+}

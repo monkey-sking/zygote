@@ -1,0 +1,31 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "zygote"
+version = "0.1.0"
+description = "Bio-developmental neural architecture on Apple MLX: compact evolved DNA, experience-driven twin morphogenesis, and zero-backprop neuromodulated plasticity."
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+dependencies = [
+    "mlx>=0.30.0",
+    "numpy>=2.0.0",
+    "matplotlib>=3.9.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[project.scripts]
+zygote = "zygote.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/zygote"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
