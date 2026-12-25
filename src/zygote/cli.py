@@ -126,6 +126,13 @@ def main() -> None:
     p_v8.add_argument("--evo-gens", type=int, default=10)
     p_v8.add_argument("--seg-len", type=int, default=1536)
 
+    # v0.9 Zygote-Evolve symbolic program discovery engine
+    p_v9 = sub.add_parser("v9-all", help="Run v0.9 Zygote-Evolve symbolic search & public benchmarks")
+    p_v9.add_argument("--results-dir", type=str, default="results")
+    p_v9.add_argument("--cache-dir", type=str, default="data/v9_cache")
+    p_v9.add_argument("--rounds", type=int, default=5)
+    p_v9.add_argument("--no-gemini", action="store_true")
+
     args = parser.parse_args()
     out = Path(args.results_dir)
 
@@ -250,6 +257,20 @@ def main() -> None:
                 str(args.seg_len),
             ]
         )
+    elif args.cmd == "v9-all":
+        from .v9_evolve import main as v9_main
+
+        argv9 = [
+            "--results-dir",
+            str(args.results_dir),
+            "--cache-dir",
+            str(args.cache_dir),
+            "--rounds",
+            str(args.rounds),
+        ]
+        if args.no_gemini:
+            argv9.append("--no-gemini")
+        v9_main(argv9)
 
 
 if __name__ == "__main__":

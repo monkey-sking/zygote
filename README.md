@@ -485,5 +485,80 @@ All baselines were fairly tuned on the disjoint `val` split (`OnlineBackpropGRU 
 
 Charts: [results/v8_seq_bpb.png](results/v8_seq_bpb.png) · [results/v8_induction_longrange.png](results/v8_induction_longrange.png)
 
+---
+
+## Zygote v0.9 (`Zygote-Evolve`) — Symbolic Learning-Law Discovery on Real Public Benchmarks
+
+A miniature `ShinkaEvolve` / `FunSearch` programmatic evolution engine ([v9_datasets.py](src/zygote/v9_datasets.py), [v9_sandbox.py](src/zygote/v9_sandbox.py), [v9_evolve.py](src/zygote/v9_evolve.py)) evaluating **44/44 AST-validated executable Python update rules** (`8` seeds + **`12` real `Gemini.app` Carbon mutations** + `24` structural variants; Gen-2 combined dispatch `ebaae5` yielded `0` parseable candidates and is logged honestly in [v9_evolve_archive.json](results/v9_evolve_archive.json)) across two strictly isolated islands:
+
+- **Island A (`backprop_free`)**: AST validator hard-bans `W2.T` / `.transpose` / `grads`, imports, I/O, `while`, dunders, and replay buffers.
+- **Island B (`gradient_allowed`)**: allows exact local gradients with strictly `O(param_count)` pre-allocated state.
+- **Real Public External Datasets (cached in git-ignored `data/v9_cache/`)**:
+  1. **`Fashion-MNIST`** (`train=45k / val=15k / t10k=10k`, 25 unannounced patch-permutation + label-shift continual tasks × 5 unseen seeds).
+  2. **`ETTh1`** (`17,420` hourly rows, strict chronological `train=[0..8,640]` → `48h` guard → `val=[8,688..12,960]` → `48h` guard → unseen future `test=[13,008..17,420]`, standardized on `train` stats only, 6h-ahead `[HUFL, MUFL, OT]`).
+  3. **Zero-Shot OOD Transfer**: exact `v0.7` Lagrangian 2-link manipulator (`80` regimes × `5` unseen seeds, **zero re-evolution**).
+
+### Discovered Champions (Both Selected on `val` — Both Authored by `Gemini.app`!)
+
+#### Island A Champion — `g1_b_3_gem` (Strict Zero-Backprop, `origin=gemini_app`, `276` AST nodes)
+```python
+def update_rule(state, x, pre, h, pred, err, B_fb, aux):
+    den = float(np.dot(h, h)) + 0.28
+    g2 = np.outer(h, err) / den
+    state["W2"] = 0.9988 * state["W2"] + 0.42 * g2
+    aux["fast2"] = 0.86 * aux["fast2"] + 0.60 * g2
+    state["b2"] = 0.999 * state["b2"] + (0.22 / den) * err
+    act = (pre > 0.0)
+    aux["act_ema"] = 0.97 * aux["act_ema"] + 0.03 * act
+    dh = np.dot(np.tanh(err * 1.5), B_fb) * (act + 0.14)
+    g1 = np.outer(x, dh) / (float(np.dot(x, x)) + 0.8)
+    aux["v1"] = 0.88 * aux["v1"] + 0.12 * (g1 * g1)
+    state["W1"] = 0.999 * state["W1"] + 0.0085 * g1 / (np.sqrt(aux["v1"]) + 0.05)
+    state["b1"] += 0.015 * (aux["act_ema"] < 0.04)
+```
+
+#### Island B Champion — `g1_g_0_gem` (Gradient Optimizer, `origin=gemini_app`, `198` AST nodes)
+```python
+def optimizer_step(params, grads, opt_state, step, x, h, pre, err, aux):
+    lr = 0.0042
+    b2 = 0.89
+    bc2 = 1.0 - (b2 ** step)
+    v = opt_state["v"]
+    for k in ("W1", "b1", "W2", "b2"):
+        g = grads[k]
+        v[k] = b2 * v[k] + (1.0 - b2) * (g * g)
+        params[k] *= 0.99994
+        params[k] -= lr * g / (np.sqrt(v[k] / bc2) + 1e-6)
+    h_den = float(np.dot(h, h)) + 1.5
+    aux["fast2"] *= 0.94
+    aux["fast2"] -= (0.045 / h_den) * grads["W2"]
+    aux["fast2"] = np.clip(aux["fast2"], -1.5, 1.5)
+```
+
+### One-Shot Held-Out Test Results vs 5 `val`-Tuned Industrial Baselines
+
+| Model | `Fashion-MNIST` Mean / Late (Ret.) ↑ | **`ETTh1` Future MSE / MAE ↓** | **OOD 2-Link Arm Late MSE ↓** |
+| :--- | :---: | :---: | :---: |
+| **`Island A Evolved` (`g1_b_3_gem`, 0-BP)** | `36.80% / 37.19%` (**`-0.2%`**) | **`0.4394 / 0.4073`** | `0.2548 ± 0.0353` |
+| **`Island B Evolved` (`g1_g_0_gem`, Grad)** | `48.52% / 46.70%` (`-3.9%`) | `0.7716 / 0.5322` | `0.2153 ± 0.0321` |
+| **`Tuned Fast RMSProp` (`lr=0.004, β2=0.95`)** | **`49.15% / 48.07%`** (`-3.0%`) | `0.8012 / 0.5501` | **`0.2000 ± 0.0361`** |
+| **`Tuned Continual BP` (*Nature* 2024, `lr=0.004, rr=2e-4`)** | `48.88% / 47.78%` (`-2.1%`) | `1.0150 / 0.6404` | `0.2891 ± 0.0235` |
+| **`Tuned Standard Adam` (`lr=0.0015`)** | `46.17% / 44.26%` (`-4.2%`) | `1.0126 / 0.6428` | `0.3144 ± 0.0194` |
+| **`Tuned Lion` (Brain 2023, `lr=6e-4, 0.85/0.95`)** | `44.37% / 42.52%` (`-4.4%`) | `1.0702 / 0.6569` | `0.3354 ± 0.0302` |
+| **`Frozen RF + NLMS` (0-BP, `lr=0.65`)** | `33.38% / 31.69%` (`-5.7%`) | `0.8788 / 0.5753` | `0.2198 ± 0.0324` |
+
+### Component Ablation (Held-Out Seed `201`)
+
+| Variant | `Island A` FMNIST Mean (Late) | **`Island A` ETTh1 MSE ↓** | `Island B` FMNIST Mean (Late) | `Island B` ETTh1 MSE ↓ |
+| :--- | :---: | :---: | :---: | :---: |
+| **`champion_full`** | `35.80% (34.17%)` | **`0.4394`** | `48.84% (47.50%)` | **`0.7716`** |
+| **`champion_no_fast2`** | `36.16% (34.63%)` | `0.7672` *(+74.6% worse!)* | **`49.53% (48.06%)`** | `0.8017` |
+| **Canonical Seed (`fa_nlms` / `fast_rms`)** | `25.24% (25.09%)` | `0.8910` *(2.03× worse!)* | `48.31% (46.30%)` | `0.8068` |
+
+*Honest verdict:* `Fast-Decay RMSProp (β2=0.95)` holds **#1** on `Fashion-MNIST` (`49.15%`) and zero-shot OOD `2-Link Manipulator` (`0.2000`) — confirming that fast second-moment decay is a formidable baseline on non-stationary streams. However, on **real-world non-stationary hourly sensor forecasting (`ETTh1` unseen future 6 months)**, `Gemini.app`'s **strict zero-backprop symbolic discovery `g1_b_3_gem`** cut MSE nearly **in half** (`0.4394` vs `Fast-RMSProp 0.8012`, `Adam 1.0126`, `Lion 1.0702`, `CBP 1.0150`), and the ablation confirms `aux["fast2"]` dual-timescale Kaczmarz readout (`0.4394 → 0.7672` when removed) is the exact driver of that gain. On Island B, `g1_g_0_gem` beat `Adam`, `Lion`, and `CBP` on `ETTh1` (`0.7716`) and `OOD Arm` (`0.2153`), while `no_fast2` slightly boosted `Fashion-MNIST` (`48.84% → 49.53%`) at the expense of `ETTh1` (`0.7716 → 0.8017`).
+
+Charts & Archive: [results/v9_symbolic_discovery.png](results/v9_symbolic_discovery.png) · [results/v9_metrics.json](results/v9_metrics.json) · [results/v9_evolve_archive.json](results/v9_evolve_archive.json)
+
+
 
 

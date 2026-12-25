@@ -528,6 +528,7 @@ def build_studio_data(results_dir: str | Path = "results") -> dict[str, Any]:
     v6_metrics = _load_optional_json(res_path / "v6_metrics.json")
     v7_metrics = _load_optional_json(res_path / "v7_metrics.json")
     v8_metrics = _load_optional_json(res_path / "v8_metrics.json")
+    v9_metrics = _load_optional_json(res_path / "v9_metrics.json")
 
     v01_data = _build_v01_snapshot(theta_v01, used_default=used_def_v01)
     v02_data = _build_v02_snapshot(theta_v02, used_default=used_def_v02)
@@ -566,6 +567,7 @@ def build_studio_data(results_dir: str | Path = "results") -> dict[str, Any]:
         "v6_metrics": v6_metrics,
         "v7_metrics": v7_metrics,
         "v8_metrics": v8_metrics,
+        "v9_metrics": v9_metrics,
         "v01": v01_data,
         "v02": v02_data,
     }
@@ -774,6 +776,7 @@ canvas {
   <button class="tab-btn" data-tab="tab-v06">8. v0.6 演化可塑性定律结案</button>
   <button class="tab-btn" data-tab="tab-v07">9. v0.7 有界OOD · 二连杆机械臂 · 真实字节流</button>
   <button class="tab-btn" data-tab="tab-v08">10. v0.8 ZygoteSeq 多尺度序列 · 长程归纳</button>
+  <button class="tab-btn" data-tab="tab-v09">11. v0.9 Zygote-Evolve 符号演化 · 外部公开基准</button>
 </nav>
 
 <main class="container">
@@ -1145,6 +1148,27 @@ canvas {
       </div>
     </div>
   </section>
+
+  <!-- TAB 11: v0.9 ZYGOTE-EVOLVE SYMBOLIC LAW DISCOVERY ON PUBLIC BENCHMARKS -->
+  <section class="tab-panel" id="tab-v09">
+    <div class="grid-4" id="v09KpiCards"></div>
+    <div id="v09Content">
+      <div class="grid-2">
+        <div class="card">
+          <h3>岛 A 冠军（严格零反传 · 禁止 W2.T）</h3>
+          <pre id="v09ChampACode" style="background:rgba(15,23,42,0.7);padding:10px;border-radius:8px;font-size:11.0px;color:#5eead4;overflow-x:auto;"></pre>
+        </div>
+        <div class="card">
+          <h3>岛 B 冠军（广义持续学习优化器）</h3>
+          <pre id="v09ChampBCode" style="background:rgba(15,23,42,0.7);padding:10px;border-radius:8px;font-size:11.0px;color:#7dd3fc;overflow-x:auto;"></pre>
+        </div>
+      </div>
+      <div class="card" style="margin-top:16px;">
+        <h3>外部公开基准终评（Fashion-MNIST t10k · ETTh1 未来月份 · OOD 二连杆机械臂）vs 5 大最强基线</h3>
+        <div id="v09TableWrap"></div>
+      </div>
+    </div>
+  </section>
 </main>
 
 <script>window.ZYGOTE_DATA = __ZYGOTE_JSON_PAYLOAD__;</script>
@@ -1161,6 +1185,7 @@ canvas {
   const V6 = D.v6_metrics ?? null;
   const V7 = D.v7_metrics ?? null;
   const V8 = D.v8_metrics ?? null;
+  const V9 = D.v9_metrics ?? null;
 
   function pct(v) { return ((Number(v) || 0) * 100).toFixed(1) + "%"; }
   function fmtInt(n) { return Number(n || 0).toLocaleString("en-US"); }
@@ -2779,6 +2804,44 @@ canvas {
     drawV06();
     drawV07();
     drawV08();
+    drawV09();
+  }
+
+  function drawV09() {
+    const kpi = document.getElementById("v09KpiCards");
+    const box = document.getElementById("v09Content");
+    if (!kpi || !box) return;
+    if (!V9) {
+      kpi.innerHTML = `<div class="card"><div class="kpi-label">v0.9 状态</div><div class="kpi-value">待运行</div></div>`;
+      box.innerHTML = `<div class="card"><p style="color:var(--text-1);font-size:13.5px;">尚未检测到 <code style="font-family:var(--mono);color:var(--teal);">results/v9_metrics.json</code>。</p></div>`;
+      return;
+    }
+    const ss = V9.search_summary ?? {};
+    const fm = V9.final_test?.models ?? {};
+    const ia = fm.island_a_evolved ?? {};
+    const ib = fm.island_b_evolved ?? {};
+    const rms = fm.tuned_fast_rmsprop ?? {};
+    const cA = V9.champions?.backprop_free ?? {};
+    const cB = V9.champions?.gradient_allowed ?? {};
+    kpi.innerHTML = `
+      <div class="card"><div class="kpi-label">符号演化程序库</div><div class="kpi-value" style="color:var(--teal);">${ss.valid_count ?? 0} / ${ss.total_evaluated ?? 0}</div><div class="kpi-sub">Gemini.app 产出 ${ss.gemini_count ?? 0} 个</div></div>
+      <div class="card"><div class="kpi-label">Fashion-MNIST 晚期精度</div><div class="kpi-value" style="color:var(--teal);">${pct(ib.fmnist_test?.late_acc)}</div><div class="kpi-sub">岛A ${pct(ia.fmnist_test?.late_acc)} · FastRMS ${pct(rms.fmnist_test?.late_acc)}</div></div>
+      <div class="card"><div class="kpi-label">ETTh1 未来 6h MSE ↓</div><div class="kpi-value" style="color:var(--teal);">${(ib.etth1_test?.mean_mse ?? 0).toFixed(4)}</div><div class="kpi-sub">岛A ${(ia.etth1_test?.mean_mse ?? 0).toFixed(4)} · FastRMS ${(rms.etth1_test?.mean_mse ?? 0).toFixed(4)}</div></div>
+      <div class="card"><div class="kpi-label">OOD 机械臂晚期 MSE ↓</div><div class="kpi-value" style="color:var(--teal);">${(ib.arm_ood?.late_mse ?? 0).toFixed(4)}</div><div class="kpi-sub">岛A ${(ia.arm_ood?.late_mse ?? 0).toFixed(4)} · 零样本迁移</div></div>
+    `;
+    const elA = document.getElementById("v09ChampACode");
+    if (elA) elA.textContent = `# ${cA.id ?? ""} (${cA.origin ?? ""}, nodes=${cA.ast_nodes ?? 0})\n${cA.source ?? ""}`;
+    const elB = document.getElementById("v09ChampBCode");
+    if (elB) elB.textContent = `# ${cB.id ?? ""} (${cB.origin ?? ""}, nodes=${cB.ast_nodes ?? 0})\n${cB.source ?? ""}`;
+    const tw = document.getElementById("v09TableWrap");
+    if (tw) {
+      const ord = ["island_a_evolved", "island_b_evolved", "tuned_fast_rmsprop", "tuned_lion", "tuned_cbp", "tuned_adam", "frozen_rf_nlms"].filter(k => fm[k]);
+      tw.innerHTML = `<table class="data-table"><thead><tr><th>模型</th><th>FMNIST 均值 / 晚期 ↑</th><th>保持率</th><th>ETTh1 MSE / MAE ↓</th><th>OOD 机械臂晚期 MSE ↓</th></tr></thead><tbody>` +
+        ord.map(k => {
+          const r = fm[k];
+          return `<tr><td>${k}</td><td>${pct(r.fmnist_test?.mean_acc)} / ${pct(r.fmnist_test?.late_acc)}</td><td>${((r.fmnist_test?.retention ?? 0) * 100 >= 0 ? "+" : "")}${((r.fmnist_test?.retention ?? 0) * 100).toFixed(1)}%</td><td>${(r.etth1_test?.mean_mse ?? 0).toFixed(4)} / ${(r.etth1_test?.mean_mae ?? 0).toFixed(4)}</td><td>${(r.arm_ood?.late_mse ?? 0).toFixed(4)} ± ${(r.arm_ood?.late_mse_std ?? 0).toFixed(4)}</td></tr>`;
+        }).join("") + `</tbody></table>`;
+    }
   }
 
   function drawV08() {
