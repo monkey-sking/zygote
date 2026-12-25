@@ -520,6 +520,8 @@ def build_studio_data(results_dir: str | Path = "results") -> dict[str, Any]:
 
     metrics_v01 = _load_optional_json(res_path / "metrics.json")
     metrics_v02 = _load_optional_json(res_path / "cortex_metrics.json")
+    v3_metrics = _load_optional_json(res_path / "v3_metrics.json")
+    sidecar_metrics = _load_optional_json(res_path / "sidecar_metrics.json")
 
     v01_data = _build_v01_snapshot(theta_v01, used_default=used_def_v01)
     v02_data = _build_v02_snapshot(theta_v02, used_default=used_def_v02)
@@ -550,6 +552,8 @@ def build_studio_data(results_dir: str | Path = "results") -> dict[str, Any]:
         },
         "metrics_v01": metrics_v01,
         "metrics_v02": metrics_v02,
+        "v3_metrics": v3_metrics,
+        "sidecar_metrics": sidecar_metrics,
         "v01": v01_data,
         "v02": v02_data,
     }
@@ -742,7 +746,7 @@ canvas {
   <div class="brand">
     <div class="brand-dot"></div>
     <h1>Zygote Interactive Studio</h1>
-    <span>v0.1 &amp; v0.2 Cortical Lab</span>
+    <span>v0.1 · v0.2 · v0.3 Cortical Lab</span>
   </div>
   <div class="meta-pills" id="headerPills"></div>
 </header>
@@ -752,6 +756,7 @@ canvas {
   <button class="tab-btn" data-tab="tab-v01">2. v0.1 发育与双胞胎图谱</button>
   <button class="tab-btn" data-tab="tab-v02">3. v0.2 24微柱热力图与 256-Byte 透视</button>
   <button class="tab-btn" data-tab="tab-lesion">4. 脑区切除 (Lesion Ablation) 实验室</button>
+  <button class="tab-btn" data-tab="tab-v03">5. v0.3 Wake-Sleep · 抗遗忘马拉松 · Sidecar</button>
 </nav>
 
 <main class="container">
@@ -920,6 +925,50 @@ canvas {
       </div>
     </div>
   </section>
+
+  <!-- TAB 5: V0.3 WAKE-SLEEP, SUTTON MARATHON & LIVING SIDECAR -->
+  <section class="tab-panel" id="tab-v03">
+    <div class="grid-4" id="v03KpiCards"></div>
+
+    <div id="v03ContinualPlaceholder" class="card" style="display:none;margin-bottom:20px;"></div>
+    <div id="v03ContinualWrap">
+      <div class="grid-2">
+        <div class="card">
+          <h2>6-Domain 连续学习保留率与遗忘对比 <span id="v03ReversalBadge" class="badge badge-teal"></span></h2>
+          <canvas id="v03ContinualCanvas" width="620" height="300"></canvas>
+          <div class="legend" id="v03ContinualLegend"></div>
+        </div>
+        <div class="card">
+          <h2>150-Regime Sutton 丧失可塑性抗遗忘马拉松 <span id="v03MarathonBadge" class="badge badge-violet"></span></h2>
+          <canvas id="v03MarathonCanvas" width="620" height="300"></canvas>
+          <div class="legend" id="v03MarathonLegend"></div>
+        </div>
+      </div>
+      <div class="card" style="margin-bottom:20px;">
+        <h2>v0.3 Wake-Sleep 连续学习与马拉松指标明细</h2>
+        <table class="table-cmp" id="v03MetricsTable"></table>
+      </div>
+    </div>
+
+    <div id="v03SidecarPlaceholder" class="card" style="display:none;margin-bottom:20px;"></div>
+    <div id="v03SidecarWrap">
+      <div class="grid-2" style="margin-bottom:0;">
+        <div class="card">
+          <h2>Gate 1 Living Sidecar 海马体伴生记忆对照 <span class="badge badge-teal">Dentate-Gyrus k-WTA + SWS</span></h2>
+          <canvas id="v03SidecarCanvas" width="620" height="290"></canvas>
+          <div class="legend">
+            <span class="legend-item"><i class="swatch" style="background:#14b8a6"></i>ZygoteSidecar (双时间尺度 + 解耦擦写 + 睡眠固化)</span>
+            <span class="legend-item"><i class="swatch" style="background:#8b5cf6"></i>ExactDictStore (精确键值字典)</span>
+            <span class="legend-item"><i class="swatch" style="background:#f97316"></i>FrozenWindowStore (冻结滑动窗口)</span>
+          </div>
+        </div>
+        <div class="card">
+          <h2>多会话持久化 · 冲突覆盖 · 拼写容错 · 睡眠稳态明细</h2>
+          <table class="table-cmp" id="v03SidecarTable"></table>
+        </div>
+      </div>
+    </div>
+  </section>
 </main>
 
 <script>window.ZYGOTE_DATA = __ZYGOTE_JSON_PAYLOAD__;</script>
@@ -928,17 +977,22 @@ canvas {
   const D = window.ZYGOTE_DATA;
   const V1 = D.v01;
   const V2 = D.v02;
+  const V3 = D.v3_metrics ?? null;
+  const SC = D.sidecar_metrics ?? null;
 
-  function pct(v) { return (v * 100).toFixed(1) + "%"; }
-  function fmtInt(n) { return Number(n).toLocaleString("en-US"); }
+  function pct(v) { return ((Number(v) || 0) * 100).toFixed(1) + "%"; }
+  function fmtInt(n) { return Number(n || 0).toLocaleString("en-US"); }
 
   // Header pills
   const pillsEl = document.getElementById("headerPills");
   const pills = [
     `<span class="pill">v0.1 DNA: ${V1.genome_bytes} B (${V1.genome_genes} genes)</span>`,
-    `<span class="pill">v0.2 DNA: ${V2.genome_bytes} B (${V2.genome_genes} genes)</span>`,
-    `<span class="pill">256-Byte Vocab (0.39% chance)</span>`
+    `<span class="pill">v0.2 DNA: ${V2.genome_bytes} B (${V2.genome_genes} genes)</span>`
   ];
+  if (V3?.genome_bytes) {
+    pills.push(`<span class="pill" style="color:var(--teal)">v0.3 DNA: ${V3.genome_bytes} B (${V3.d_genome ?? '?'} genes)</span>`);
+  }
+  pills.push(`<span class="pill">256-Byte Vocab (0.39% chance)</span>`);
   if (D.used_default_genome) {
     pills.push(`<span class="pill warn">Fallback: Pluripotent Default DNA</span>`);
   } else {
@@ -1599,6 +1653,346 @@ canvas {
     });
   });
 
+  // ---------------- TAB 5: V0.3 WAKE-SLEEP, MARATHON & SIDECAR ----------------
+  const MODEL_PALETTE = {
+    zygote_v3: "#14b8a6",
+    no_sleep: "#f59e0b",
+    stream_ttt: "#8b5cf6",
+    ttt_linear: "#38bdf8",
+    online_adam_mlp: "#fb7185",
+    zygote_sidecar: "#14b8a6",
+    exact_dict: "#8b5cf6",
+    frozen_window: "#f97316"
+  };
+  const FALLBACK_COLORS = ["#14b8a6", "#8b5cf6", "#f59e0b", "#38bdf8", "#fb7185", "#10b981"];
+  function modelColor(name, idx) {
+    return MODEL_PALETTE[name] ?? FALLBACK_COLORS[idx % FALLBACK_COLORS.length];
+  }
+
+  function initV03() {
+    const kpiEl = document.getElementById("v03KpiCards");
+    if (!kpiEl) return;
+
+    const zv3 = V3?.continual_benchmark?.models?.zygote_v3 ?? null;
+    const mZv3 = V3?.sutton_marathon?.models?.zygote_v3 ?? null;
+    const scZ = SC?.models?.zygote_sidecar ?? null;
+    const dnaText = V3?.genome_bytes ? `${V3.genome_bytes} Bytes` : "Pending v3_metrics.json";
+    const dnaSub = V3?.d_genome ? `${V3.d_genome} float32 基因 · 零反向传播 Wake-Sleep` : "等待运行 v3_experiments 生成指标";
+    const retText = zv3?.mean_retained_acc != null ? pct(zv3.mean_retained_acc) : "—";
+    const revSub = zv3?.phase7_t1_reversal_acc != null
+      ? `Phase-7 Reversal: ${pct(zv3.phase7_t1_reversal_acc)} · T1 Forgetting: ${pct(zv3.task1_forgetting ?? 0)}`
+      : "6-Domain 连续保留率与重绑定";
+    const lateText = mZv3?.late_mean != null ? pct(mZv3.late_mean) : "—";
+    const nRegimes = V3?.sutton_marathon?.n_regimes ?? 150;
+    const scTypoText = scZ?.typo_1char_acc != null ? pct(scZ.typo_1char_acc) : "—";
+    const scSub = scZ
+      ? `Exact Retained: ${pct(scZ.exact_retained_acc ?? 0)} · Update Override: ${pct(scZ.update_override_acc ?? 0)}`
+      : "等待运行 python -m zygote.sidecar 生成指标";
+
+    kpiEl.innerHTML = `
+      <div class="card">
+        <h3>v0.3 Wake-Sleep 基因组体积</h3>
+        <div class="kpi-val c-teal">${dnaText}</div>
+        <div class="kpi-sub">${dnaSub}</div>
+      </div>
+      <div class="card">
+        <h3>6-Domain 平均保留准确率</h3>
+        <div class="kpi-val c-violet">${retText}</div>
+        <div class="kpi-sub">${revSub}</div>
+      </div>
+      <div class="card">
+        <h3>${nRegimes}-Regime 马拉松后期准确率</h3>
+        <div class="kpi-val c-coral">${lateText}</div>
+        <div class="kpi-sub">Early: ${mZv3?.early_mean != null ? pct(mZv3.early_mean) : '—'} → Late: ${lateText} (抗可塑性丧失)</div>
+      </div>
+      <div class="card">
+        <h3>Sidecar 1-Char 拼写容错召回</h3>
+        <div class="kpi-val c-teal">${scTypoText}</div>
+        <div class="kpi-sub">${scSub}</div>
+      </div>
+    `;
+  }
+
+  function drawV03ContinualAndMarathon() {
+    const phEl = document.getElementById("v03ContinualPlaceholder");
+    const wrapEl = document.getElementById("v03ContinualWrap");
+    if (!phEl || !wrapEl) return;
+
+    if (!V3 || (!V3?.continual_benchmark?.models && !V3?.sutton_marathon?.models)) {
+      phEl.style.display = "block";
+      wrapEl.style.display = "none";
+      phEl.innerHTML = `
+        <h2>v0.3 Wake-Sleep &amp; Sutton 150-Regime 马拉松 <span class="badge badge-violet">Artifact Pending</span></h2>
+        <p style="color:var(--text-1);font-size:13.5px;">当前目录尚未检测到 <code style="font-family:var(--mono);color:var(--teal);">results/v3_metrics.json</code>。运行 v0.3 实验并重新导出 Studio 后，此处将自动渲染 6-Domain 连续保留率分组柱状图与 150-Regime 丧失可塑性马拉松曲线。</p>
+      `;
+      return;
+    }
+    phEl.style.display = "none";
+    wrapEl.style.display = "block";
+
+    // 1. 6-Domain Sequential Continual Retention Grouped Bar Chart
+    const cModelsObj = V3?.continual_benchmark?.models ?? {};
+    const cModelNames = Object.keys(cModelsObj);
+    const zv3Rec = cModelsObj?.zygote_v3 ?? cModelsObj[cModelNames[0]] ?? {};
+    const revBadge = document.getElementById("v03ReversalBadge");
+    if (revBadge) {
+      revBadge.textContent = zv3Rec?.phase7_t1_reversal_acc != null
+        ? `Phase-7 T1 Reversal: ${pct(zv3Rec.phase7_t1_reversal_acc)}`
+        : "6-Domain Sequential Retention";
+    }
+
+    const ccv = document.getElementById("v03ContinualCanvas");
+    if (ccv && cModelNames.length > 0) {
+      const ctx = ccv.getContext("2d");
+      const W = ccv.width, H = ccv.height;
+      ctx.clearRect(0, 0, W, H);
+      const padL = 46, padR = 16, padT = 22, padB = 42;
+      const pw = W - padL - padR, ph = H - padT - padB;
+
+      [0, 0.25, 0.5, 0.75, 1.0].forEach(yv => {
+        const yy = padT + (1 - yv) * ph;
+        ctx.strokeStyle = "#1e293b";
+        ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(padL + pw, yy); ctx.stroke();
+        ctx.fillStyle = "#64748b"; ctx.font = "11px ui-monospace, monospace";
+        ctx.fillText(Math.round(yv * 100) + "%", 6, yy + 4);
+      });
+
+      const firstArr = cModelsObj[cModelNames[0]]?.task_retained_acc ?? [];
+      const nDomains = Math.max(firstArr.length || 6, 1);
+      const labels = V3?.continual_benchmark?.task_labels
+        ?? zv3Rec?.task_labels
+        ?? Array.from({ length: nDomains }, (_, i) => `Domain ${i + 1}`);
+
+      const groupW = pw / nDomains;
+      const barGap = 2;
+      const innerPad = 10;
+      const barW = Math.max(4, (groupW - innerPad * 2 - barGap * Math.max(0, cModelNames.length - 1)) / Math.max(cModelNames.length, 1));
+
+      for (let dIdx = 0; dIdx < nDomains; dIdx++) {
+        const gx = padL + dIdx * groupW + innerPad;
+        cModelNames.forEach((mName, mIdx) => {
+          const arr = cModelsObj[mName]?.task_retained_acc ?? [];
+          const val = Math.max(0, Math.min(1, Number(arr[dIdx] ?? 0)));
+          const bh = val * ph;
+          const bx = gx + mIdx * (barW + barGap);
+          ctx.fillStyle = modelColor(mName, mIdx);
+          ctx.fillRect(bx, padT + ph - bh, barW, Math.max(1.5, bh));
+        });
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "11px ui-monospace, monospace";
+        const lbl = String(labels[dIdx] ?? `T${dIdx + 1}`).slice(0, 10);
+        ctx.fillText(lbl, gx, H - 16);
+      }
+
+      const legEl = document.getElementById("v03ContinualLegend");
+      if (legEl) {
+        legEl.innerHTML = cModelNames.map((mName, mIdx) => {
+          const meanVal = cModelsObj[mName]?.mean_retained_acc;
+          const tag = meanVal != null ? ` (${pct(meanVal)})` : "";
+          return `<span class="legend-item"><i class="swatch" style="background:${modelColor(mName, mIdx)}"></i>${mName}${tag}</span>`;
+        }).join("");
+      }
+    }
+
+    // 2. 150-Regime Sutton Loss-of-Plasticity Marathon Line Chart (+ Dead ReLU overlay)
+    const mModelsObj = V3?.sutton_marathon?.models ?? {};
+    const mModelNames = Object.keys(mModelsObj);
+    const nReg = V3?.sutton_marathon?.n_regimes ?? 150;
+    const mBadge = document.getElementById("v03MarathonBadge");
+    if (mBadge) {
+      mBadge.textContent = `${nReg} Regimes · Plasticity Retention`;
+    }
+
+    const mcv = document.getElementById("v03MarathonCanvas");
+    if (mcv && mModelNames.length > 0) {
+      const ctx = mcv.getContext("2d");
+      const W = mcv.width, H = mcv.height;
+      ctx.clearRect(0, 0, W, H);
+      const padL = 46, padR = 16, padT = 22, padB = 42;
+      const pw = W - padL - padR, ph = H - padT - padB;
+
+      [0, 0.25, 0.5, 0.75, 1.0].forEach(yv => {
+        const yy = padT + (1 - yv) * ph;
+        ctx.strokeStyle = "#1e293b";
+        ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(padL + pw, yy); ctx.stroke();
+        ctx.fillStyle = "#64748b"; ctx.font = "11px ui-monospace, monospace";
+        ctx.fillText(Math.round(yv * 100) + "%", 6, yy + 4);
+      });
+
+      let hasDeadRelu = false;
+      mModelNames.forEach((mName, mIdx) => {
+        const curve = mModelsObj[mName]?.acc_curve ?? [];
+        if (curve.length > 0) {
+          ctx.beginPath();
+          curve.forEach((val, idx) => {
+            const xx = padL + (idx / Math.max(curve.length - 1, 1)) * pw;
+            const yy = padT + (1 - Math.max(0, Math.min(1, Number(val) || 0))) * ph;
+            if (idx === 0) ctx.moveTo(xx, yy); else ctx.lineTo(xx, yy);
+          });
+          ctx.strokeStyle = modelColor(mName, mIdx);
+          ctx.lineWidth = mName === "zygote_v3" ? 2.5 : 1.7;
+          ctx.setLineDash([]);
+          ctx.stroke();
+        }
+
+        const deadCurve = mModelsObj[mName]?.dead_relu_curve ?? null;
+        if (Array.isArray(deadCurve) && deadCurve.length > 0) {
+          hasDeadRelu = true;
+          ctx.beginPath();
+          deadCurve.forEach((val, idx) => {
+            const xx = padL + (idx / Math.max(deadCurve.length - 1, 1)) * pw;
+            const yy = padT + (1 - Math.max(0, Math.min(1, Number(val) || 0))) * ph;
+            if (idx === 0) ctx.moveTo(xx, yy); else ctx.lineTo(xx, yy);
+          });
+          ctx.strokeStyle = modelColor(mName, mIdx);
+          ctx.lineWidth = 1.4;
+          ctx.setLineDash([4, 4]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+      });
+
+      // X-axis regime ticks
+      ctx.fillStyle = "#64748b";
+      ctx.font = "11px ui-monospace, monospace";
+      [1, Math.round(nReg / 2), nReg].forEach((rTick, tIdx) => {
+        const frac = tIdx === 0 ? 0 : (tIdx === 1 ? 0.5 : 1.0);
+        const xx = padL + frac * pw;
+        ctx.fillText(`Regime ${rTick}`, Math.min(W - 76, Math.max(padL, xx - 26)), H - 14);
+      });
+
+      const mLeg = document.getElementById("v03MarathonLegend");
+      if (mLeg) {
+        const items = mModelNames.map((mName, mIdx) => {
+          const lt = mModelsObj[mName]?.late_mean;
+          const tag = lt != null ? ` (Late ${pct(lt)})` : "";
+          return `<span class="legend-item"><i class="swatch" style="background:${modelColor(mName, mIdx)}"></i>${mName}${tag}</span>`;
+        });
+        if (hasDeadRelu) {
+          items.push(`<span class="legend-item" style="color:var(--rose)">- - - Dead-ReLU Fraction Overlay</span>`);
+        }
+        mLeg.innerHTML = items.join("");
+      }
+    }
+
+    // 3. Combined summary table
+    const tbl = document.getElementById("v03MetricsTable");
+    if (tbl) {
+      const allModels = Array.from(new Set([...cModelNames, ...mModelNames]));
+      const rowsHtml = allModels.map((mName, idx) => {
+        const cm = cModelsObj[mName] ?? {};
+        const mm = mModelsObj[mName] ?? {};
+        const col = modelColor(mName, idx);
+        return `<tr>
+          <td><strong style="color:${col}">${mName}</strong></td>
+          <td class="mono">${cm.mean_retained_acc != null ? pct(cm.mean_retained_acc) : '—'}</td>
+          <td class="mono">${cm.task1_forgetting != null ? pct(cm.task1_forgetting) : '—'}</td>
+          <td class="mono">${cm.phase7_t1_reversal_acc != null ? pct(cm.phase7_t1_reversal_acc) : '—'}</td>
+          <td class="mono">${mm.early_mean != null ? pct(mm.early_mean) : '—'}</td>
+          <td class="mono">${mm.mid_mean != null ? pct(mm.mid_mean) : '—'}</td>
+          <td class="mono">${mm.late_mean != null ? pct(mm.late_mean) : '—'}</td>
+        </tr>`;
+      }).join("");
+      tbl.innerHTML = `
+        <thead><tr><th>Model</th><th>Mean Retained</th><th>Task-1 Forgetting</th><th>Phase-7 Reversal</th><th>Marathon Early</th><th>Marathon Mid</th><th>Marathon Late</th></tr></thead>
+        <tbody>${rowsHtml}</tbody>
+      `;
+    }
+  }
+
+  function drawV03Sidecar() {
+    const phEl = document.getElementById("v03SidecarPlaceholder");
+    const wrapEl = document.getElementById("v03SidecarWrap");
+    if (!phEl || !wrapEl) return;
+
+    if (!SC || !SC?.models) {
+      phEl.style.display = "block";
+      wrapEl.style.display = "none";
+      phEl.innerHTML = `
+        <h2>Gate 1 Living Sidecar 海马体伴生记忆 <span class="badge badge-teal">Artifact Pending</span></h2>
+        <p style="color:var(--text-1);font-size:13.5px;">当前目录尚未检测到 <code style="font-family:var(--mono);color:var(--teal);">results/sidecar_metrics.json</code>。执行 <code style="font-family:var(--mono);">python -m zygote.sidecar --out results/sidecar_metrics.json</code> 并重新导出后，此处将渲染多会话保持率、冲突覆盖、1-2 字符拼写容错与睡眠固化对比图表。</p>
+      `;
+      return;
+    }
+    phEl.style.display = "none";
+    wrapEl.style.display = "block";
+
+    const scModels = SC.models ?? {};
+    const modelOrder = ["zygote_sidecar", "exact_dict", "frozen_window"].filter(k => scModels[k] != null);
+    Object.keys(scModels).forEach(k => { if (!modelOrder.includes(k)) modelOrder.push(k); });
+
+    const metricsMeta = [
+      { key: "exact_retained_acc", label: "Exact Retained" },
+      { key: "update_override_acc", label: "Update Override" },
+      { key: "typo_1char_acc", label: "Typo 1-Char" },
+      { key: "typo_2char_acc", label: "Typo 2-Char" },
+      { key: "post_sleep_exact_acc", label: "Post-Sleep Exact" }
+    ];
+
+    const cv = document.getElementById("v03SidecarCanvas");
+    if (cv && modelOrder.length > 0) {
+      const ctx = cv.getContext("2d");
+      const W = cv.width, H = cv.height;
+      ctx.clearRect(0, 0, W, H);
+      const padL = 46, padR = 16, padT = 22, padB = 44;
+      const pw = W - padL - padR, ph = H - padT - padB;
+
+      [0, 0.25, 0.5, 0.75, 1.0].forEach(yv => {
+        const yy = padT + (1 - yv) * ph;
+        ctx.strokeStyle = "#1e293b";
+        ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(padL + pw, yy); ctx.stroke();
+        ctx.fillStyle = "#64748b"; ctx.font = "11px ui-monospace, monospace";
+        ctx.fillText(Math.round(yv * 100) + "%", 6, yy + 4);
+      });
+
+      const groupW = pw / metricsMeta.length;
+      const innerPad = 12;
+      const barGap = 4;
+      const barW = Math.max(8, (groupW - innerPad * 2 - barGap * Math.max(0, modelOrder.length - 1)) / modelOrder.length);
+
+      metricsMeta.forEach((mm, gIdx) => {
+        const gx = padL + gIdx * groupW + innerPad;
+        modelOrder.forEach((mName, mIdx) => {
+          const val = Math.max(0, Math.min(1, Number(scModels[mName]?.[mm.key] ?? 0)));
+          const bh = val * ph;
+          const bx = gx + mIdx * (barW + barGap);
+          ctx.fillStyle = modelColor(mName, mIdx);
+          ctx.fillRect(bx, padT + ph - bh, barW, Math.max(2, bh));
+        });
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "11px ui-monospace, monospace";
+        ctx.fillText(mm.label, gx - 4, H - 16);
+      });
+    }
+
+    const tbl = document.getElementById("v03SidecarTable");
+    if (tbl) {
+      const rows = modelOrder.map((mName, idx) => {
+        const st = scModels[mName] ?? {};
+        const col = modelColor(mName, idx);
+        return `<tr>
+          <td><strong style="color:${col}">${mName}</strong></td>
+          <td class="mono">${pct(st.exact_retained_acc ?? 0)}</td>
+          <td class="mono">${pct(st.update_override_acc ?? 0)}</td>
+          <td class="mono">${pct(st.typo_1char_acc ?? 0)}</td>
+          <td class="mono">${pct(st.typo_2char_acc ?? 0)}</td>
+          <td class="mono">${pct(st.post_sleep_exact_acc ?? 0)} / ${pct(st.post_sleep_typo_acc ?? 0)}</td>
+          <td class="mono">${fmtInt(st.memory_bytes ?? 0)} B</td>
+        </tr>`;
+      }).join("");
+      tbl.innerHTML = `
+        <thead><tr><th>Store</th><th>Exact Ret</th><th>Update Ovr</th><th>Typo 1c</th><th>Typo 2c</th><th>Post-Sleep (Ex/Typ)</th><th>Footprint</th></tr></thead>
+        <tbody>${rows}</tbody>
+      `;
+    }
+  }
+
+  function drawV03() {
+    initV03();
+    drawV03ContinualAndMarathon();
+    drawV03Sidecar();
+  }
+
   function renderAllActive() {
     drawExpansionChart();
     drawV01();
@@ -1608,6 +2002,7 @@ canvas {
     drawTractHeatmap("tractTwinBCanvas", V2.twin_b_tract);
     updateStepperUI();
     drawLesionLab();
+    drawV03();
   }
 
   initOverview();

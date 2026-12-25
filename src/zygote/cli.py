@@ -9,6 +9,12 @@ from .cortex_evolution import run_cortex_evolution
 from .cortex_experiments import run_cortex_benchmark, run_cortex_twins, save_cortex_metrics
 from .evolution import run_evolution
 from .experiments import run_benchmark, run_twins, save_metrics_json
+from .v3_experiments import (
+    run_v3_continual_benchmark,
+    run_v3_evolution,
+    run_v3_sutton_marathon,
+    save_v3_metrics,
+)
 
 
 def main() -> None:
@@ -57,6 +63,31 @@ def main() -> None:
     p_call.add_argument("--generations", type=int, default=75)
     p_call.add_argument("--seed", type=int, default=2026)
 
+    # v0.3 Wake-Sleep CLS & 150-regime Sutton Marathon
+    p_v3e = sub.add_parser("v3-evolve", help="Evolve v0.3 Wake-Sleep/Metaplasticity DNA (<1 KB)")
+    p_v3e.add_argument("--results-dir", type=str, default="results")
+    p_v3e.add_argument("--pop-size", type=int, default=24)
+    p_v3e.add_argument("--generations", type=int, default=30)
+    p_v3e.add_argument("--seed", type=int, default=2027)
+
+    p_v3b = sub.add_parser("v3-benchmark", help="Run v0.3 6-domain continual benchmark + Phase 7 reversal")
+    p_v3b.add_argument("--results-dir", type=str, default="results")
+    p_v3b.add_argument("--seeds", type=int, default=8)
+
+    p_v3m = sub.add_parser("v3-marathon", help="Run v0.3 150-regime Sutton loss-of-plasticity marathon")
+    p_v3m.add_argument("--results-dir", type=str, default="results")
+    p_v3m.add_argument("--regimes", type=int, default=150)
+    p_v3m.add_argument("--seeds", type=int, default=4)
+
+    p_v3a = sub.add_parser("v3-all", help="Run v0.3 v3-evolve -> v3-benchmark -> v3-marathon")
+    p_v3a.add_argument("--results-dir", type=str, default="results")
+    p_v3a.add_argument("--pop-size", type=int, default=24)
+    p_v3a.add_argument("--generations", type=int, default=30)
+    p_v3a.add_argument("--seed", type=int, default=2027)
+    p_v3a.add_argument("--regimes", type=int, default=150)
+    p_v3a.add_argument("--seeds", type=int, default=8)
+    p_v3a.add_argument("--marathon-seeds", type=int, default=4)
+
     args = parser.parse_args()
     out = Path(args.results_dir)
 
@@ -88,6 +119,20 @@ def main() -> None:
         ctw = run_cortex_twins(results_dir=out, n_pairs=16)
         metrics_path = save_cortex_metrics(out, benchmark=cbm, twins=ctw)
         print(f"[zygote] v0.2 cortex-all complete -> {metrics_path}")
+    elif args.cmd == "v3-evolve":
+        run_v3_evolution(results_dir=out, pop_size=args.pop_size, generations=args.generations, seed=args.seed)
+    elif args.cmd == "v3-benchmark":
+        cb = run_v3_continual_benchmark(results_dir=out, n_seeds=args.seeds)
+        save_v3_metrics(out, continual=cb)
+    elif args.cmd == "v3-marathon":
+        sm = run_v3_sutton_marathon(results_dir=out, n_regimes=args.regimes, n_seeds=args.seeds)
+        save_v3_metrics(out, marathon=sm)
+    elif args.cmd == "v3-all":
+        run_v3_evolution(results_dir=out, pop_size=args.pop_size, generations=args.generations, seed=args.seed)
+        cb = run_v3_continual_benchmark(results_dir=out, n_seeds=args.seeds)
+        sm = run_v3_sutton_marathon(results_dir=out, n_regimes=args.regimes, n_seeds=args.marathon_seeds)
+        metrics_path = save_v3_metrics(out, continual=cb, marathon=sm)
+        print(f"[zygote] v0.3 v3-all complete -> {metrics_path}")
 
 
 if __name__ == "__main__":

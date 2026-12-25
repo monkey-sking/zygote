@@ -1,0 +1,38 @@
+{
+  "schema_version": "sidecar_v03",
+  "n_seeds": 5,
+  "n_facts": 30,
+  "n_updates": 10,
+  "models": {
+    "zygote_sidecar": {
+      "exact_retained_acc": 1.0,
+      "update_override_acc": 1.0,
+      "typo_1char_acc": 1.0,
+      "typo_2char_acc": 0.9867,
+      "post_sleep_exact_acc": 1.0,
+      "post_sleep_typo_acc": 1.0,
+      "avg_query_ms": 0.1465,
+      "memory_bytes": 567833
+    },
+    "exact_dict": {
+      "exact_retained_acc": 1.0,
+      "update_override_acc": 1.0,
+      "typo_1char_acc": 0.0,
+      "typo_2char_acc": 0.0,
+      "post_sleep_exact_acc": 1.0,
+      "post_sleep_typo_acc": 0.0,
+      "avg_query_ms": 0.0002,
+      "memory_bytes": 3146
+    },
+    "frozen_window": {
+      "exact_retained_acc": 0.25,
+      "update_override_acc": 0.5,
+      "typo_1char_acc": 0.0,
+      "typo_2char_acc": 0.0,
+      "post_sleep_exact_acc": 0.0,
+      "post_sleep_typo_acc": 0.0,
+      "avg_query_ms": 0.0002,
+      "memory_bytes": 964
+    }
+  }
+}

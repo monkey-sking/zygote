@@ -90,4 +90,64 @@ Scales up from 48 scalar neurons to **24 microcolumns × 16 neurons (`384` corti
 
 Charts: [results/cortex_benchmark_256byte.png](results/cortex_benchmark_256byte.png) · [results/cortex_twin_microcolumns.png](results/cortex_twin_microcolumns.png)
 
+---
+
+## Zygote v0.3 — Wake-Sleep CLS, Sutton Marathon & Gate 1 Living Sidecar (Apple M5 Pro / MLX 0.33.0)
+
+Extends `v0.2`'s `222`-gene genome with `8` Wake-Sleep & metaplasticity genes (**`D_V3_GENOME = 230`, `920 B < 1 KB`**), warm-started phylogenetically from [results/cortex_seed_genome.npz](results/cortex_seed_genome.npz). Zero episode replay buffer, zero backpropagation at lifetime/test time, zero oracle write gate.
+
+### Key Mechanisms
+- **`src/zygote/v3_genome.py`** — 8 evolved Wake-Sleep / metaplasticity genes (`erase_gain`, `write_gain`, `swr_conf_thresh`, `swr_replay_lr`, `stiff_grow`, `stiff_prot`, `stiff_unlock`, `fast_clear`) with closed default `H_mem` prior for arbitrary non-frame ASCII key pools.
+- **`src/zygote/v3_organism.py` (`WakeSleepCortex`)** — decoupled erase/write (`Gated DeltaNet-2` style), prediction-error-driven contradiction stiffness unlock (`e_j^2`), active-row `oja_slow` norm conservation on contradicted keys, buffer-free `sleep_phase` (spontaneous 256-byte thalamic babble probe counting + stiffness-shielded `fast → slow` transfer `exp(-stiff_prot * stiff / 2.5)` + SHY fast-weight clearance + blank-brain idempotency), and `metabolic_turnover(turnover_rate=0.03)`.
+- **`src/zygote/v3_envs.py` / `v3_experiments.py` / `v3_viz.py`** — 6 disjoint sequential domains (`60` distinct printable ASCII keys excluding syntax delimiters, zero revisit + Phase 7 explicit Task 1 reversal) and 150-regime Dohare & Sutton (*Nature* 2024) loss-of-plasticity marathon.
+- **`src/zygote/sidecar.py` (`ZygoteSidecar`, authored via `Gemini.app` delegation)** — self-contained zero-backprop Dentate-Gyrus n-gram character receptor sidecar (`teach`, read-only `query`, `wipe_session`, buffer-free `sleep_consolidate`) benchmarked vs `ExactDictStore` and `FrozenWindowStore`.
+- **Interactive Offline Lab (Tab 5 added via `Gemini.app` delegation)**: [studio/zygote_studio.html](studio/zygote_studio.html) now embeds both [results/v3_metrics.json](results/v3_metrics.json) and [results/sidecar_metrics.json](results/sidecar_metrics.json).
+
+### Quickstart (v0.3 + Sidecar + Studio)
+
+```bash
+uv run pytest -v
+uv run zygote v3-all
+uv run python -m zygote.sidecar --out results/sidecar_metrics.json --n-seeds 5
+uv run python -m zygote.studio_export --results-dir results --out-html studio/zygote_studio.html
+```
+
+### 6-Domain Sequential Continual Benchmark (`8 seeds × 60 disjoint keys`, zero revisit + Phase 7 Task-1 reversal)
+
+- **Evolution** (`30` gens, `Pop=24`, `115.8s`): Fitness `152.3 → 234.4` peak (`226.3` Gen 30, multi-seed validation winner `es_mean=213.1`); saved to [results/v3_seed_genome.npz](results/v3_seed_genome.npz) (`920 B`).
+
+| Model | Oracle Gate? | Mean 6-Task | Task 1 Retained | T1 Forgetting | Phase-7 T1 Reversal | Tasks `[T1..T6]` |
+| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+| **`Zygote v0.3` (Wake-Sleep, `920 B` DNA)** | No | **86.7%** | **87.5%** | **+11.2%** | **86.3%** | `[87.5, 82.5, 75.0, 87.5, 95.0, 92.5]` |
+| **`Zygote v0.2` (No-Sleep real baseline)** | No | 62.3% | 48.7% | +42.5% | 91.2% | `[48.7, 52.5, 50.0, 62.5, 71.3, 88.7]` |
+| **`Stream Online-TTT`** | No | 3.8% | 2.5% | +48.7% | 0.0% | `[2.5, 3.8, 6.2, 3.8, 3.8, 2.5]` |
+| **`Oracle-Gated TTT-Linear`** | Yes | 97.1% | 96.2% | +3.7% | 78.8% | `[96.2, 98.8, 92.5, 98.8, 97.5, 98.8]` |
+| **`Oracle-Gated Online Adam ReLU-MLP`** | Yes | 30.4% | 11.2% | +88.8% | 41.2% | `[11.2, 35.0, 12.5, 32.5, 56.2, 35.0]` |
+
+*Note:* Compared against the real `v0.2` (`BatchedCortex`) baseline, `v0.3` Wake-Sleep CLS gains **+24.4 pts** on `mean6` and reduces `Task 1` forgetting nearly **4×** (`+42.5% → +11.2%`). Against `Oracle-Gated TTT-Linear`, `v0.3` achieves higher Phase-7 reversal plasticity (`86.3%` vs `78.8%`) without an oracle label gate.
+
+### 150-Regime Sutton (*Nature* 2024) Loss-of-Plasticity Marathon (`4 seeds`, 12 keys rebound 150 times)
+
+| Model | Early (`R1..10`) | Mid (`R66..85`) | **Late (`R130..150`)** | Dead ReLUs (Late) |
+| :--- | :---: | :---: | :---: | :---: |
+| **`Zygote v0.3` (Sleep + 3% Turnover)** | **94.4%** | **86.8%** | **81.8%** | — |
+| **`Online Adam ReLU-MLP` (30 steps/reg)** | 40.6% | 8.3% | 8.3% | **100.0%** |
+| **`Stream Online-TTT` (no oracle gate)** | 8.1% | 7.5% | 8.5% | — |
+
+### Gate 1 Living Sidecar Benchmark (`5 seeds`, 30 multi-char facts, 10 contradiction updates, 4 sessions)
+
+| Model | ExactRet | UpdateOvr | **Typo-1c** | **Typo-2c** | Post-Sleep Exact | Post-Sleep Typo | Avg Query | Footprint |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`zygote_sidecar`** | **100.0%** | **100.0%** | **100.0%** | **98.7%** | **100.0%** | **100.0%** | 0.1465 ms | 567.8 KB |
+| **`exact_dict`** | 100.0% | 100.0% | 0.0% | 0.0% | 100.0% | 0.0% | 0.0002 ms | 3.1 KB |
+| **`frozen_window`** | 25.0% | 50.0% | 0.0% | 0.0% | 0.0% | 0.0% | 0.0002 ms | 1.0 KB |
+
+Charts: [results/v3_wake_sleep_continual.png](results/v3_wake_sleep_continual.png) · [results/v3_sutton_marathon.png](results/v3_sutton_marathon.png)
+
+### Next Horizon (`v0.4` Hardware Sparsity & Local LLM Sidecar)
+
+Per our M5 Pro hardware benchmarks and `mlx-lm` source inspection in [Docs/FRONTIER_RESEARCH_2025_2026.md](Docs/FRONTIER_RESEARCH_2025_2026.md) (Section 5):
+1. Upgrade microcolumn width to **`COL_DIM = 32`** using native `mlx 0.33.0` **`mx.block_masked_mm(..., block_size=32, mask_rhs=...)`** (measured `2.73×–5.90×` faster than `w * mask` at 75% block pruning on `Device(gpu, 0)`).
+2. Mount `ZygoteSidecar` onto frozen local **`mlx-lm`** (`Qwen3Model` / `LlamaModel`) via the native `input_embeddings: Optional[mx.array]` latent prefix interface without modifying `mlx-lm` source.
+
 

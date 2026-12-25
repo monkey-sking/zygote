@@ -1,4 +1,4 @@
-"""Unit tests for `zygote.studio_export` (fallback genomes, JSON schema, offline HTML)."""
+"""Unit tests for `zygote.studio_export` (fallback genomes, JSON schema, offline HTML, Tab 5 v0.3)."""
 
 from __future__ import annotations
 
@@ -25,6 +25,8 @@ def test_studio_export_fallback_on_empty_dir(tmp_path: Path) -> None:
     assert data["used_default_genome_v02"] is True
     assert data["metrics_v01"] is None
     assert data["metrics_v02"] is None
+    assert data["v3_metrics"] is None
+    assert data["sidecar_metrics"] is None
 
     # Validate v0.1 section
     v01 = data["v01"]
@@ -93,9 +95,134 @@ def test_studio_export_fallback_on_empty_dir(tmp_path: Path) -> None:
         < lesion["intact"]["habitat_a_active_synapses"]
     )
 
-    # Validate standalone offline HTML constraints
+    # Validate standalone offline HTML constraints & Tab 5 presence
     html = html_path.read_text(encoding="utf-8")
     assert "window.ZYGOTE_DATA" in html
+    assert "tab-v03" in html
+    assert "5. v0.3 Wake-Sleep · 抗遗忘马拉松 · Sidecar" in html
+    assert "http://" not in html
+    assert "https://" not in html
+    assert "fetch(" not in html
+
+
+def test_studio_export_embeds_v3_and_sidecar_metrics(tmp_path: Path) -> None:
+    results_dir = tmp_path / "mock_v3_results"
+    results_dir.mkdir(parents=True, exist_ok=True)
+    out_html = tmp_path / "studio_v3" / "zygote_studio.html"
+
+    mock_v3 = {
+        "genome_bytes": 920,
+        "d_genome": 230,
+        "continual_benchmark": {
+            "task_labels": ["D1", "D2", "D3", "D4", "D5", "D6"],
+            "models": {
+                "zygote_v3": {
+                    "task_retained_acc": [0.94, 0.91, 0.90, 0.89, 0.92, 0.95],
+                    "mean_retained_acc": 0.9183,
+                    "task1_forgetting": 0.03,
+                    "phase7_t1_reversal_acc": 0.96,
+                },
+                "no_sleep": {
+                    "task_retained_acc": [0.58, 0.62, 0.65, 0.70, 0.78, 0.90],
+                    "mean_retained_acc": 0.705,
+                    "task1_forgetting": 0.36,
+                    "phase7_t1_reversal_acc": 0.68,
+                },
+                "online_adam_mlp": {
+                    "task_retained_acc": [0.22, 0.25, 0.30, 0.35, 0.48, 0.84],
+                    "mean_retained_acc": 0.4067,
+                    "task1_forgetting": 0.71,
+                    "phase7_t1_reversal_acc": 0.32,
+                },
+            },
+        },
+        "sutton_marathon": {
+            "n_regimes": 150,
+            "models": {
+                "zygote_v3": {
+                    "acc_curve": [0.88 + 0.02 * (i % 3) for i in range(150)],
+                    "early_mean": 0.89,
+                    "mid_mean": 0.90,
+                    "late_mean": 0.90,
+                },
+                "online_adam_mlp": {
+                    "acc_curve": [max(0.18, 0.85 - 0.0045 * i) for i in range(150)],
+                    "dead_relu_curve": [min(0.92, 0.05 + 0.006 * i) for i in range(150)],
+                    "early_mean": 0.78,
+                    "mid_mean": 0.50,
+                    "late_mean": 0.22,
+                },
+            },
+        },
+    }
+
+    mock_sidecar = {
+        "schema_version": "sidecar_v03",
+        "n_seeds": 5,
+        "n_facts": 30,
+        "n_updates": 10,
+        "models": {
+            "zygote_sidecar": {
+                "exact_retained_acc": 1.0,
+                "update_override_acc": 1.0,
+                "typo_1char_acc": 0.98,
+                "typo_2char_acc": 0.91,
+                "post_sleep_exact_acc": 1.0,
+                "post_sleep_typo_acc": 0.97,
+                "avg_query_ms": 0.12,
+                "memory_bytes": 567800,
+            },
+            "exact_dict": {
+                "exact_retained_acc": 1.0,
+                "update_override_acc": 1.0,
+                "typo_1char_acc": 0.0,
+                "typo_2char_acc": 0.0,
+                "post_sleep_exact_acc": 1.0,
+                "post_sleep_typo_acc": 0.0,
+                "avg_query_ms": 0.002,
+                "memory_bytes": 3200,
+            },
+            "frozen_window": {
+                "exact_retained_acc": 0.25,
+                "update_override_acc": 0.50,
+                "typo_1char_acc": 0.0,
+                "typo_2char_acc": 0.0,
+                "post_sleep_exact_acc": 0.0,
+                "post_sleep_typo_acc": 0.0,
+                "avg_query_ms": 0.003,
+                "memory_bytes": 960,
+            },
+        },
+    }
+
+    (results_dir / "v3_metrics.json").write_text(
+        json.dumps(mock_v3, indent=2), encoding="utf-8"
+    )
+    (results_dir / "sidecar_metrics.json").write_text(
+        json.dumps(mock_sidecar, indent=2), encoding="utf-8"
+    )
+
+    json_path, html_path = export_studio(results_dir=results_dir, out_html=out_html)
+    data = json.loads(json_path.read_text(encoding="utf-8"))
+
+    assert data["v3_metrics"] is not None
+    assert data["v3_metrics"]["genome_bytes"] == 920
+    assert (
+        data["v3_metrics"]["continual_benchmark"]["models"]["zygote_v3"][
+            "phase7_t1_reversal_acc"
+        ]
+        == 0.96
+    )
+    assert data["sidecar_metrics"] is not None
+    assert data["sidecar_metrics"]["schema_version"] == "sidecar_v03"
+    assert (
+        data["sidecar_metrics"]["models"]["zygote_sidecar"]["typo_1char_acc"] == 0.98
+    )
+
+    html = html_path.read_text(encoding="utf-8")
+    assert "tab-v03" in html
+    assert '"schema_version":"sidecar_v03"' in html
+    assert '"phase7_t1_reversal_acc":0.96' in html
     assert "http://" not in html
     assert "https://" not in html
     assert "fetch(" not in html
