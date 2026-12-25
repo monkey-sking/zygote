@@ -1,4 +1,4 @@
-"""Unit tests for `zygote.studio_export` (fallback genomes, JSON schema, offline HTML, Tab 5 v0.3)."""
+"""Unit tests for `zygote.studio_export` (fallback genomes, JSON schema, offline HTML, Tab 5 v0.3 & Tab 6 v0.4)."""
 
 from __future__ import annotations
 
@@ -27,6 +27,8 @@ def test_studio_export_fallback_on_empty_dir(tmp_path: Path) -> None:
     assert data["metrics_v02"] is None
     assert data["v3_metrics"] is None
     assert data["sidecar_metrics"] is None
+    assert data["v4_sparse_bench"] is None
+    assert data["v4_showdown_metrics"] is None
 
     # Validate v0.1 section
     v01 = data["v01"]
@@ -95,11 +97,13 @@ def test_studio_export_fallback_on_empty_dir(tmp_path: Path) -> None:
         < lesion["intact"]["habitat_a_active_synapses"]
     )
 
-    # Validate standalone offline HTML constraints & Tab 5 presence
+    # Validate standalone offline HTML constraints & Tab 5 + Tab 6 presence
     html = html_path.read_text(encoding="utf-8")
     assert "window.ZYGOTE_DATA" in html
     assert "tab-v03" in html
     assert "5. v0.3 Wake-Sleep · 抗遗忘马拉松 · Sidecar" in html
+    assert "tab-v04" in html
+    assert "6. v0.4 硬件真稀疏 · LLM 活体外挂 · RAG 对决" in html
     assert "http://" not in html
     assert "https://" not in html
     assert "fetch(" not in html
@@ -223,6 +227,165 @@ def test_studio_export_embeds_v3_and_sidecar_metrics(tmp_path: Path) -> None:
     assert "tab-v03" in html
     assert '"schema_version":"sidecar_v03"' in html
     assert '"phase7_t1_reversal_acc":0.96' in html
+    assert "http://" not in html
+    assert "https://" not in html
+    assert "fetch(" not in html
+
+
+def test_studio_export_embeds_v4_sparse_and_showdown_metrics(tmp_path: Path) -> None:
+    results_dir = tmp_path / "mock_v4_results"
+    results_dir.mkdir(parents=True, exist_ok=True)
+    out_html = tmp_path / "studio_v4" / "zygote_studio.html"
+
+    mock_v4_sparse = {
+        "schema_version": "v4_sparse_bench",
+        "device": "Device(gpu, 0)",
+        "mlx_version": "0.33.0",
+        "block_size": 32,
+        "batch_size": 64,
+        "results": [
+            {
+                "n": 512,
+                "sparsity": 0.75,
+                "active_synapses": 65536,
+                "sparse_ms": 0.042,
+                "masked_dense_ms": 0.089,
+                "dense_ms": 0.068,
+                "speedup_vs_masked": 2.119,
+                "speedup_vs_dense": 1.619,
+                "max_abs_diff": 0.0,
+            },
+            {
+                "n": 4096,
+                "sparsity": 0.75,
+                "active_synapses": 4194304,
+                "sparse_ms": 0.612,
+                "masked_dense_ms": 2.310,
+                "dense_ms": 1.840,
+                "speedup_vs_masked": 3.775,
+                "speedup_vs_dense": 3.007,
+                "max_abs_diff": 0.000002,
+            },
+        ],
+    }
+
+    mock_v4_showdown = {
+        "schema_version": "v4_showdown_metrics",
+        "llm_model": "mlx-community/Qwen3-4B-4bit",
+        "sparse_block_size": 32,
+        "capacity_probe": [
+            {
+                "m": 30,
+                "v3_exact_acc": 0.9667,
+                "v4_exact_acc": 1.0,
+                "v4_update_acc": 1.0,
+                "v4_post_sleep_acc": 1.0,
+                "v4_mem_kb": 420.5,
+            },
+            {
+                "m": 500,
+                "v3_exact_acc": 0.284,
+                "v4_exact_acc": 0.996,
+                "v4_update_acc": 0.994,
+                "v4_post_sleep_acc": 0.996,
+                "v4_mem_kb": 8112.0,
+            },
+        ],
+        "bilingual_suite": {
+            "models": {
+                "zygote_v4": {
+                    "overall_acc": 0.95,
+                    "paraphrase_acc": 0.9333,
+                    "update_override_acc": 0.9667,
+                    "stale_rate": 0.0167,
+                    "retained_acc": 0.95,
+                    "avg_write_ms": 0.35,
+                    "avg_query_ms": 0.19,
+                    "memory_kb": 3420.0,
+                },
+                "rag_recency_hybrid": {
+                    "overall_acc": 0.85,
+                    "paraphrase_acc": 0.90,
+                    "update_override_acc": 0.78,
+                    "stale_rate": 0.18,
+                    "retained_acc": 0.88,
+                    "avg_write_ms": 0.04,
+                    "avg_query_ms": 0.08,
+                    "memory_kb": 1820.0,
+                },
+                "rag_cosine": {
+                    "overall_acc": 0.7333,
+                    "paraphrase_acc": 0.88,
+                    "update_override_acc": 0.52,
+                    "stale_rate": 0.42,
+                    "retained_acc": 0.90,
+                    "avg_write_ms": 0.03,
+                    "avg_query_ms": 0.05,
+                    "memory_kb": 1820.0,
+                },
+                "rolling_summary": {
+                    "overall_acc": 0.3167,
+                    "paraphrase_acc": 0.25,
+                    "update_override_acc": 0.55,
+                    "stale_rate": 0.05,
+                    "retained_acc": 0.05,
+                    "avg_write_ms": 0.01,
+                    "avg_query_ms": 0.02,
+                    "memory_kb": 165.0,
+                },
+                "frozen_context": {
+                    "overall_acc": 0.0,
+                    "paraphrase_acc": 0.0,
+                    "update_override_acc": 0.0,
+                    "stale_rate": 0.0,
+                    "retained_acc": 0.0,
+                    "avg_write_ms": 0.0,
+                    "avg_query_ms": 0.0,
+                    "memory_kb": 0.0,
+                },
+            }
+        },
+        "longmemeval_ku": {
+            "n_items": 12,
+            "models": {
+                "zygote_v4": {"acc": 0.8333, "stale_rate": 0.0, "avg_latency_ms": 142.5},
+                "rag_recency_hybrid": {"acc": 0.75, "stale_rate": 0.0833, "avg_latency_ms": 139.2},
+                "rag_cosine": {"acc": 0.5833, "stale_rate": 0.25, "avg_latency_ms": 138.0},
+            },
+        },
+    }
+
+    (results_dir / "v4_sparse_bench.json").write_text(
+        json.dumps(mock_v4_sparse, indent=2), encoding="utf-8"
+    )
+    (results_dir / "v4_showdown_metrics.json").write_text(
+        json.dumps(mock_v4_showdown, indent=2), encoding="utf-8"
+    )
+
+    json_path, html_path = export_studio(results_dir=results_dir, out_html=out_html)
+    data = json.loads(json_path.read_text(encoding="utf-8"))
+
+    assert data["v4_sparse_bench"] is not None
+    assert data["v4_sparse_bench"]["block_size"] == 32
+    assert data["v4_sparse_bench"]["results"][1]["speedup_vs_masked"] == 3.775
+
+    assert data["v4_showdown_metrics"] is not None
+    assert data["v4_showdown_metrics"]["llm_model"] == "mlx-community/Qwen3-4B-4bit"
+    assert (
+        data["v4_showdown_metrics"]["bilingual_suite"]["models"]["zygote_v4"][
+            "update_override_acc"
+        ]
+        == 0.9667
+    )
+    assert data["v4_showdown_metrics"]["longmemeval_ku"]["n_items"] == 12
+
+    html = html_path.read_text(encoding="utf-8")
+    assert "tab-v04" in html
+    assert "6. v0.4 硬件真稀疏 · LLM 活体外挂 · RAG 对决" in html
+    assert '"schema_version":"v4_sparse_bench"' in html
+    assert '"schema_version":"v4_showdown_metrics"' in html
+    assert '"speedup_vs_masked":3.775' in html
+    assert '"mlx-community/Qwen3-4B-4bit"' in html
     assert "http://" not in html
     assert "https://" not in html
     assert "fetch(" not in html

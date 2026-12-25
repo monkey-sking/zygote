@@ -19,6 +19,9 @@ dependencies = [
 dev = [
     "pytest>=8.0.0",
 ]
+llm = [
+    "mlx-lm>=0.30.0",
+]
 
 [project.scripts]
 zygote = "zygote.cli:main"

@@ -146,8 +146,78 @@ Charts: [results/v3_wake_sleep_continual.png](results/v3_wake_sleep_continual.pn
 
 ### Next Horizon (`v0.4` Hardware Sparsity & Local LLM Sidecar)
 
-Per our M5 Pro hardware benchmarks and `mlx-lm` source inspection in [Docs/FRONTIER_RESEARCH_2025_2026.md](Docs/FRONTIER_RESEARCH_2025_2026.md) (Section 5):
-1. Upgrade microcolumn width to **`COL_DIM = 32`** using native `mlx 0.33.0` **`mx.block_masked_mm(..., block_size=32, mask_rhs=...)`** (measured `2.73×–5.90×` faster than `w * mask` at 75% block pruning on `Device(gpu, 0)`).
-2. Mount `ZygoteSidecar` onto frozen local **`mlx-lm`** (`Qwen3Model` / `LlamaModel`) via the native `input_embeddings: Optional[mx.array]` latent prefix interface without modifying `mlx-lm` source.
+Per our M5 Pro hardware benchmarks and `mlx-lm` source inspection in [Docs/FRONTIER_RESEARCH_2025_2026.md](Docs/FRONTIER_RESEARCH_2025_2026.md) (Section 5), shipped in **`Zygote v0.4`** below!
+
+---
+
+## Zygote v0.4 — True Block-Sparse Kernel (`COL_DIM=32`), Local `Qwen3-4B-4bit` Hook & Head-to-Head RAG Showdown (Apple M5 Pro / MLX 0.33.0)
+
+Closes the gap from `v0.3`'s character-only sidecar to a **real local LLM living-memory sidecar** backed by `mlx 0.33.0` native block sparsity (`mx.block_masked_mm`), zero-intrusion `mlx-lm` `Qwen3-4B-4bit` integration, and an un-strawmanned showdown against `SemanticRAGBaseline` and `RollingSummaryBaseline`.
+
+### Quickstart (`v0.4`)
+
+```bash
+uv pip install -e ".[dev,llm]"
+uv run zygote v4-sparse --out results/v4_sparse_bench.json
+uv run zygote v4-showdown --results-dir results --eval-queries 100 --lme-items 20
+uv run python -m zygote.studio_export --results-dir results --out-html studio/zygote_studio.html
+```
+
+### 1. Step 0 Capacity Probe: `v0.3` Char-Only vs `v0.4` Semantic Block-Sparse (`33%` Dynamic Updates)
+
+| Capacity (`M`) | Updates | `v0.3` Exact | `v0.3` Update | **`v0.4` Exact** | **`v0.4` Update** | **`v0.4` Post-Sleep** | Write / Query | Footprint |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `30` | `10` | `30.0%` | `90.0%` | **`100.0%`** | **`100.0%`** | **`100.0%`** | `1.18 / 0.77 ms` | `993 KB` |
+| `100` | `33` | `37.0%` | `97.0%` | **`100.0%`** | **`100.0%`** | **`100.0%`** | `1.28 / 1.81 ms` | `2.1 MB` |
+| `300` | `100` | `19.0%` | `57.0%` | **`100.0%`** | **`100.0%`** | **`100.0%`** | `1.64 / 1.33 ms` | `5.3 MB` |
+| `500` | `166` | `19.8%` | `59.6%` | **`100.0%`** | **`100.0%`** | **`100.0%`** | `1.78 / 0.60 ms` | `8.5 MB` |
+
+### 2. Hardware True Block-Sparse Kernel (`COL_DIM = 32`, `mx.block_masked_mm`, `B=64`, [v4_sparse_bench.json](results/v4_sparse_bench.json))
+
+| Matrix `N×N` | Block Sparsity | Active Synapses | `block_masked_mm` | `w * mask` | Dense | **vs `w * mask`** | **vs Dense** | MaxDiff |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `1024` | `87.5%` | `131,072` | `0.1594 ms` | `0.2506 ms` | `0.2603 ms` | **`1.57×`** | **`1.63×`** | `0.00461` |
+| `2048` | `75.0%` | `1,048,576` | `0.1793 ms` | `0.4576 ms` | `0.2376 ms` | **`2.55×`** | **`1.32×`** | `0.00394` |
+| `4096` | `75.0%` | `4,194,304` | `0.3145 ms` | `1.2937 ms` | `0.5047 ms` | **`4.11×`** | **`1.60×`** | `0.00379` |
+| `4096` | `87.5%` | `2,097,152` | `0.2718 ms` | `1.3311 ms` | `0.5076 ms` | **`4.90×`** | **`1.87×`** | `0.00400` |
+
+### 3. Local `Qwen3-4B-4bit` Zero-Intrusion Hook (`mlx-lm 0.32.2`)
+
+- **Model Load**: `mlx-community/Qwen3-4B-4bit` (`hidden_dim=2560`) loads in **`1.10s–1.64s`** on M5 Pro GPU.
+- **Native `input_embeddings` Prefix Probe**: `[1, 4, 2560]` soft prefix injected into unmodified `Qwen3Model` (`30.23 ms`, `prob_cosine=0.4228`, `logit_max_abs_diff=9.09`, zero NaN).
+- **Anisotropy Fix**: bilingual `PromptEOL` + per-language mean-centering (`All-but-the-Top`) lifted paraphrase-vs-unrelated cosine margin from `+0.116 → +0.548` (EN) and `+0.037 → +0.362` (ZH).
+
+### 4. Dynamic Bilingual QA Showdown (`120` entities, `192` events, `72` updates, `100` stratified queries, same frozen `Qwen3-4B-4bit`)
+
+| Model | Overall | Paraphrase | **Update Override** | Long-Term Retained | **Stale Halluc. (↓)** | Write / Query | Memory |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`Zygote v0.4` (Block-Sparse Semantic)** | `81.0%` | `68.0%` | **`80.0%`** | `88.0%` | **`0.0%`** | `0.788 / 0.852 ms` | `7,052 KB` |
+| **`RAG-Cosine` (strong dense RAG)** | **`87.0%`** | **`92.0%`** | `72.0%` | `88.0%` | `8.0%` | `0.038 / 0.118 ms` | `1,934 KB` |
+| **`RAG-RecencyHybrid` (BM25 + recency)** | `82.0%` | `88.0%` | `48.0%` | **`92.0%`** | `14.0%` | `0.020 / 0.367 ms` | `1,934 KB` |
+| **`RollingSummary` (bounded window)** | `28.0%` | `28.0%` | `44.0%` | `16.0%` | `1.0%` | `0.006 / 0.083 ms` | `161 KB` |
+| **`FrozenContext` (no memory)** | `0.0%` | `0.0%` | `0.0%` | `0.0%` | `0.0%` | `0.000 / 0.001 ms` | `0 KB` |
+
+### 5. Real Public `LongMemEval` (`knowledge-update`, `20` items from `longmemeval_oracle.json`)
+
+| Model | Accuracy | Avg End-to-End Latency |
+| :--- | :---: | :---: |
+| **`Zygote v0.4`** | `35.0%` | `207.8 ms` |
+| **`RAG-RecencyHybrid`** | `35.0%` | `178.3 ms` |
+| **`RAG-Cosine`** | **`40.0%`** | `179.7 ms` |
+| **`RollingSummary`** | **`40.0%`** | `172.5 ms` |
+| **`FrozenContext`** | `0.0%` | `96.7 ms` |
+
+### Honest Assessment: Where `Zygote v0.4` Wins vs Where Vector RAG Wins
+
+- **Where `Zygote v0.4` Wins**:
+  - **Dynamic overwrite & stale-fact suppression**: **`80.0%`** Update Override (`+8.0` pts over `RAG-Cosine`, `+32.0` pts over `RAG-RecencyHybrid`) and **`0.0%`** stale hallucination rate (vs `8.0%–14.0%` for append-only RAG).
+  - **Fixed-capacity continual scaling**: **`100.0%`** exact/update/post-sleep accuracy up to `M=500` dynamic facts (vs `19.8%` for `v0.3` char-only).
+  - **Real hardware block sparsity**: **`4.11×–4.90×`** speedup over `w * mask` and **`1.60×–1.87×`** over dense at `N=4096`.
+- **Where Vector RAG Wins**:
+  - **Zero-overlap paraphrase recall (`92.0%` vs `68.0%`)**: dense `2560D` cosine dot products retain finer phrasing similarity than a random `50%` block-pruned `k-WTA` expansion across many similar-topic entities.
+  - **Raw index latency & memory (`0.038 / 0.118 ms`, `1.9 MB` vs `0.788 / 0.852 ms`, `7.0 MB`)**: plain append-only float32 vectors remain faster and leaner than dual-timescale cortical matrices.
+  - **Unstructured verbose multi-turn dialogue (`LongMemEval`)**: without explicit entity/contradiction extraction, `RAG-Cosine` / `RollingSummary` (`40.0%`) slightly edge `Zygote v0.4` (`35.0%`).
+
+Charts: [results/v4_sparse_speedup.png](results/v4_sparse_speedup.png) · [results/v4_showdown_rag.png](results/v4_showdown_rag.png) · Interactive Studio (Tabs 1–6): [studio/zygote_studio.html](studio/zygote_studio.html)
 
 

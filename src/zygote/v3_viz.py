@@ -52,11 +52,11 @@ def plot_v3_continual(continual: dict, out_path: str | Path) -> None:
 
     ax1.set_xticks(x)
     ax1.set_xticklabels(short_labels, fontsize=9.5)
-    ax1.set_ylim(0, 108)
+    ax1.set_ylim(0, 122)
     ax1.set_ylabel("Post-Wipe Retained Accuracy (%)", fontsize=10.5)
     ax1.set_title("6 Disjoint Sequential Domains (60 Keys, Zero Revisit)", fontsize=11.5, fontweight="bold")
     ax1.grid(axis="y", alpha=0.25, linestyle="--")
-    ax1.legend(fontsize=7.8, loc="upper left", ncol=2, frameon=True)
+    ax1.legend(fontsize=7.8, loc="upper center", ncol=3, frameon=True, bbox_to_anchor=(0.5, 1.0))
     ax1.spines["top"].set_visible(False)
     ax1.spines["right"].set_visible(False)
 
@@ -97,8 +97,10 @@ def plot_v3_sutton_marathon(marathon: dict, out_path: str | Path) -> None:
         a = np.asarray(arr, dtype=np.float32) * 100.0
         if len(a) < win:
             return a
+        pad = win // 2
+        padded = np.pad(a, (pad, pad), mode="edge")
         k = np.ones(win, dtype=np.float32) / float(win)
-        return np.convolve(a, k, mode="same")
+        return np.convolve(padded, k, mode="valid")[: len(a)]
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.2, 4.9), gridspec_kw={"width_ratios": [1.65, 1.0]})
     fig.patch.set_facecolor("#ffffff")

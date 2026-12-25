@@ -88,6 +88,15 @@ def main() -> None:
     p_v3a.add_argument("--seeds", type=int, default=8)
     p_v3a.add_argument("--marathon-seeds", type=int, default=4)
 
+    # v0.4 hardware block sparsity (`COL_DIM=32`) & real local LLM / RAG showdown
+    p_v4sp = sub.add_parser("v4-sparse", help="Benchmark v0.4 COL_DIM=32 mx.block_masked_mm on MLX GPU")
+    p_v4sp.add_argument("--out", type=str, default="results/v4_sparse_bench.json")
+
+    p_v4sd = sub.add_parser("v4-showdown", help="Run v0.4 Qwen3-4B living sidecar vs RAG & Summary showdown")
+    p_v4sd.add_argument("--results-dir", type=str, default="results")
+    p_v4sd.add_argument("--eval-queries", type=int, default=100)
+    p_v4sd.add_argument("--lme-items", type=int, default=20)
+
     args = parser.parse_args()
     out = Path(args.results_dir)
 
@@ -133,6 +142,23 @@ def main() -> None:
         sm = run_v3_sutton_marathon(results_dir=out, n_regimes=args.regimes, n_seeds=args.marathon_seeds)
         metrics_path = save_v3_metrics(out, continual=cb, marathon=sm)
         print(f"[zygote] v0.3 v3-all complete -> {metrics_path}")
+    elif args.cmd == "v4-sparse":
+        from .v4_sparse_kernel import main as v4_sparse_main
+
+        v4_sparse_main(["--out", str(args.out)])
+    elif args.cmd == "v4-showdown":
+        from .v4_showdown import main as v4_showdown_main
+
+        v4_showdown_main(
+            [
+                "--results-dir",
+                str(args.results_dir),
+                "--eval-queries",
+                str(args.eval_queries),
+                "--lme-items",
+                str(args.lme_items),
+            ]
+        )
 
 
 if __name__ == "__main__":

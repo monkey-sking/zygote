@@ -1,0 +1,166 @@
+{
+  "schema_version": "v4_showdown_metrics",
+  "llm_model": "mlx-community/Qwen3-4B-4bit",
+  "hidden_dim": 2560,
+  "sparse_block_size": 32,
+  "capacity_probe": [
+    {
+      "m": 30,
+      "n_updates": 10,
+      "v3_exact_acc": 0.3,
+      "v3_update_acc": 0.9,
+      "v4_exact_acc": 1.0,
+      "v4_update_acc": 1.0,
+      "v4_post_sleep_acc": 1.0,
+      "v4_write_ms": 1.1767,
+      "v4_query_ms": 0.7691,
+      "v4_mem_kb": 992.9
+    },
+    {
+      "m": 100,
+      "n_updates": 33,
+      "v3_exact_acc": 0.37,
+      "v3_update_acc": 0.9697,
+      "v4_exact_acc": 1.0,
+      "v4_update_acc": 1.0,
+      "v4_post_sleep_acc": 1.0,
+      "v4_write_ms": 1.2767,
+      "v4_query_ms": 1.8087,
+      "v4_mem_kb": 2114.6
+    },
+    {
+      "m": 300,
+      "n_updates": 100,
+      "v3_exact_acc": 0.19,
+      "v3_update_acc": 0.57,
+      "v4_exact_acc": 1.0,
+      "v4_update_acc": 1.0,
+      "v4_post_sleep_acc": 1.0,
+      "v4_write_ms": 1.6427,
+      "v4_query_ms": 1.3307,
+      "v4_mem_kb": 5319.2
+    },
+    {
+      "m": 500,
+      "n_updates": 166,
+      "v3_exact_acc": 0.198,
+      "v3_update_acc": 0.5964,
+      "v4_exact_acc": 1.0,
+      "v4_update_acc": 1.0,
+      "v4_post_sleep_acc": 1.0,
+      "v4_write_ms": 1.7825,
+      "v4_query_ms": 0.5958,
+      "v4_mem_kb": 8523.8
+    }
+  ],
+  "input_embeddings_prefix_probe": {
+    "prefix_shape": [
+      1,
+      4,
+      2560
+    ],
+    "logit_max_abs_diff": 9.0938,
+    "prob_cosine_vs_base": 0.4228,
+    "generated": "Elena Rostova is a character from the Russian novel \"The Death of Ivan",
+    "latency_ms": 30.23
+  },
+  "bilingual_suite": {
+    "n_entities": 120,
+    "n_events": 192,
+    "n_updates": 72,
+    "n_eval_queries": 100,
+    "top_k": 4,
+    "models": {
+      "zygote_v4": {
+        "overall_acc": 0.81,
+        "exact_acc": 0.88,
+        "paraphrase_acc": 0.68,
+        "update_override_acc": 0.8,
+        "retained_acc": 0.88,
+        "stale_rate": 0.0,
+        "avg_write_ms": 0.7885,
+        "avg_query_ms": 0.852,
+        "avg_gen_ms": 118.14,
+        "memory_kb": 7052.1
+      },
+      "rag_cosine": {
+        "overall_acc": 0.87,
+        "exact_acc": 0.96,
+        "paraphrase_acc": 0.92,
+        "update_override_acc": 0.72,
+        "retained_acc": 0.88,
+        "stale_rate": 0.08,
+        "avg_write_ms": 0.0376,
+        "avg_query_ms": 0.1183,
+        "avg_gen_ms": 106.96,
+        "memory_kb": 1933.5
+      },
+      "rag_recency_hybrid": {
+        "overall_acc": 0.82,
+        "exact_acc": 1.0,
+        "paraphrase_acc": 0.88,
+        "update_override_acc": 0.48,
+        "retained_acc": 0.92,
+        "stale_rate": 0.14,
+        "avg_write_ms": 0.0196,
+        "avg_query_ms": 0.3667,
+        "avg_gen_ms": 108.61,
+        "memory_kb": 1933.5
+      },
+      "rolling_summary": {
+        "overall_acc": 0.28,
+        "exact_acc": 0.24,
+        "paraphrase_acc": 0.28,
+        "update_override_acc": 0.44,
+        "retained_acc": 0.16,
+        "stale_rate": 0.01,
+        "avg_write_ms": 0.0064,
+        "avg_query_ms": 0.0827,
+        "avg_gen_ms": 146.03,
+        "memory_kb": 161.4
+      },
+      "frozen_context": {
+        "overall_acc": 0.0,
+        "exact_acc": 0.0,
+        "paraphrase_acc": 0.0,
+        "update_override_acc": 0.0,
+        "retained_acc": 0.0,
+        "stale_rate": 0.0,
+        "avg_write_ms": 0.0,
+        "avg_query_ms": 0.0012,
+        "avg_gen_ms": 63.38,
+        "memory_kb": 0.0
+      }
+    }
+  },
+  "longmemeval_ku": {
+    "n_items": 20,
+    "models": {
+      "zygote_v4": {
+        "acc": 0.35,
+        "stale_rate": 0.0,
+        "avg_latency_ms": 207.8
+      },
+      "rag_recency_hybrid": {
+        "acc": 0.35,
+        "stale_rate": 0.0,
+        "avg_latency_ms": 178.3
+      },
+      "rag_cosine": {
+        "acc": 0.4,
+        "stale_rate": 0.0,
+        "avg_latency_ms": 179.7
+      },
+      "rolling_summary": {
+        "acc": 0.4,
+        "stale_rate": 0.0,
+        "avg_latency_ms": 172.5
+      },
+      "frozen_context": {
+        "acc": 0.0,
+        "stale_rate": 0.0,
+        "avg_latency_ms": 96.7
+      }
+    }
+  }
+}

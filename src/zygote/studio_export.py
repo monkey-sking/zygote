@@ -522,6 +522,8 @@ def build_studio_data(results_dir: str | Path = "results") -> dict[str, Any]:
     metrics_v02 = _load_optional_json(res_path / "cortex_metrics.json")
     v3_metrics = _load_optional_json(res_path / "v3_metrics.json")
     sidecar_metrics = _load_optional_json(res_path / "sidecar_metrics.json")
+    v4_sparse_bench = _load_optional_json(res_path / "v4_sparse_bench.json")
+    v4_showdown_metrics = _load_optional_json(res_path / "v4_showdown_metrics.json")
 
     v01_data = _build_v01_snapshot(theta_v01, used_default=used_def_v01)
     v02_data = _build_v02_snapshot(theta_v02, used_default=used_def_v02)
@@ -554,6 +556,8 @@ def build_studio_data(results_dir: str | Path = "results") -> dict[str, Any]:
         "metrics_v02": metrics_v02,
         "v3_metrics": v3_metrics,
         "sidecar_metrics": sidecar_metrics,
+        "v4_sparse_bench": v4_sparse_bench,
+        "v4_showdown_metrics": v4_showdown_metrics,
         "v01": v01_data,
         "v02": v02_data,
     }
@@ -746,7 +750,7 @@ canvas {
   <div class="brand">
     <div class="brand-dot"></div>
     <h1>Zygote Interactive Studio</h1>
-    <span>v0.1 · v0.2 · v0.3 Cortical Lab</span>
+    <span>v0.1 · v0.2 · v0.3 · v0.4 Cortical Lab</span>
   </div>
   <div class="meta-pills" id="headerPills"></div>
 </header>
@@ -757,6 +761,7 @@ canvas {
   <button class="tab-btn" data-tab="tab-v02">3. v0.2 24微柱热力图与 256-Byte 透视</button>
   <button class="tab-btn" data-tab="tab-lesion">4. 脑区切除 (Lesion Ablation) 实验室</button>
   <button class="tab-btn" data-tab="tab-v03">5. v0.3 Wake-Sleep · 抗遗忘马拉松 · Sidecar</button>
+  <button class="tab-btn" data-tab="tab-v04">6. v0.4 硬件真稀疏 · LLM 活体外挂 · RAG 对决</button>
 </nav>
 
 <main class="container">
@@ -969,6 +974,75 @@ canvas {
       </div>
     </div>
   </section>
+
+  <!-- TAB 6: V0.4 HARDWARE BLOCK SPARSITY & LLM/RAG SHOWDOWN -->
+  <section class="tab-panel" id="tab-v04">
+    <div class="grid-4" id="v04KpiCards"></div>
+
+    <div id="v04SparsePlaceholder" class="card" style="display:none;margin-bottom:20px;"></div>
+    <div id="v04SparseWrap" class="card" style="margin-bottom:20px;">
+      <h2>硬件真块稀疏核加速比 (COL_DIM=32 · mx.block_masked_mm)
+        <span id="v04SparseBadges" style="display:inline-flex;gap:8px;flex-wrap:wrap;"></span>
+      </h2>
+      <div class="controls-row">
+        <span style="font-size:12.5px;color:var(--text-1);font-family:var(--mono);">稀疏度档位:</span>
+        <div class="seg-group" id="v04SparsitySeg"></div>
+        <span id="v04SparseMeta" style="font-size:12px;color:var(--text-1);font-family:var(--mono);"></span>
+      </div>
+      <div class="grid-2" style="margin-bottom:6px;">
+        <div>
+          <h3>前向延迟对比 (ms): block_masked_mm vs w*mask vs Dense</h3>
+          <canvas id="v04SparseCanvas" width="620" height="270"></canvas>
+          <div class="legend">
+            <span class="legend-item"><i class="swatch" style="background:#14b8a6"></i>block_masked_mm (COL_DIM=32 真跳块)</span>
+            <span class="legend-item"><i class="swatch" style="background:#94a3b8"></i>w * mask (伪稀疏掩码乘)</span>
+            <span class="legend-item"><i class="swatch" style="background:#38bdf8"></i>Unmasked Dense (稠密基线)</span>
+          </div>
+        </div>
+        <div>
+          <h3>N=512..4096 实测延迟 · 加速比 · 数值误差明细</h3>
+          <table class="table-cmp" id="v04SparseTable"></table>
+        </div>
+      </div>
+    </div>
+
+    <div id="v04ShowdownPlaceholder" class="card" style="display:none;margin-bottom:20px;"></div>
+    <div id="v04ShowdownWrap">
+      <div class="grid-2">
+        <div class="card">
+          <h2>动态中英双语 QA 对决 (同源冻结 LLM 语义感知) <span id="v04LlmBadge" class="badge badge-teal"></span></h2>
+          <canvas id="v04ShowdownCanvas" width="620" height="305"></canvas>
+          <div class="legend">
+            <span class="legend-item"><i class="swatch" style="background:#38bdf8"></i>Paraphrase Recall (零字面重叠改写)</span>
+            <span class="legend-item"><i class="swatch" style="background:#14b8a6"></i>Update Override (矛盾覆写最新率)</span>
+            <span class="legend-item"><i class="swatch" style="background:#8b5cf6"></i>Long-Term Retained (跨会话抗遗忘)</span>
+            <span class="legend-item"><i class="swatch" style="background:#fb7185"></i>Stale Hallucination ↓ (过期旧值幻觉率，越低越好)</span>
+          </div>
+        </div>
+        <div class="card">
+          <h2>容量扩展探针 (M=30..500 · 33% 覆写串扰测试) <span class="badge badge-violet">v0.3 Char vs v0.4 Semantic</span></h2>
+          <canvas id="v04CapacityCanvas" width="620" height="305"></canvas>
+          <div class="legend">
+            <span class="legend-item"><i class="swatch" style="background:#14b8a6"></i>Zygote v0.4 (Wake Block-Sparse)</span>
+            <span class="legend-item"><i class="swatch" style="background:#38bdf8"></i>Zygote v0.4 (Post-Sleep SWS 固化)</span>
+            <span class="legend-item"><i class="swatch" style="background:#fb7185"></i>Zygote v0.3 (Char-Only 基线)</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-bottom:0;">
+        <div class="card">
+          <h2>双语矛盾+改写对决全量指标 (准确率 · 旧值率 · 读写延迟 · 内存)</h2>
+          <table class="table-cmp" id="v04BilingualTable"></table>
+        </div>
+        <div class="card">
+          <h2>真实公开基准 LongMemEval (Knowledge-Update) &amp; 容量明细 <span id="v04LmeBadge" class="badge badge-violet"></span></h2>
+          <div id="v04LmeWrap"></div>
+          <div id="v04CapTableWrap" style="margin-top:12px;"></div>
+        </div>
+      </div>
+    </div>
+  </section>
 </main>
 
 <script>window.ZYGOTE_DATA = __ZYGOTE_JSON_PAYLOAD__;</script>
@@ -979,6 +1053,8 @@ canvas {
   const V2 = D.v02;
   const V3 = D.v3_metrics ?? null;
   const SC = D.sidecar_metrics ?? null;
+  const V4S = D.v4_sparse_bench ?? null;
+  const V4M = D.v4_showdown_metrics ?? null;
 
   function pct(v) { return ((Number(v) || 0) * 100).toFixed(1) + "%"; }
   function fmtInt(n) { return Number(n || 0).toLocaleString("en-US"); }
@@ -991,6 +1067,11 @@ canvas {
   ];
   if (V3?.genome_bytes) {
     pills.push(`<span class="pill" style="color:var(--teal)">v0.3 DNA: ${V3.genome_bytes} B (${V3.d_genome ?? '?'} genes)</span>`);
+  }
+  if (V4S?.block_size || V4M?.llm_model) {
+    const blk = V4S?.block_size ?? V4M?.sparse_block_size ?? 32;
+    const llmShort = (V4M?.llm_model ?? "Block-Sparse").split("/").pop();
+    pills.push(`<span class="pill" style="color:var(--violet)">v0.4 COL_DIM=${blk} · ${llmShort}</span>`);
   }
   pills.push(`<span class="pill">256-Byte Vocab (0.39% chance)</span>`);
   if (D.used_default_genome) {
@@ -1993,6 +2074,446 @@ canvas {
     drawV03Sidecar();
   }
 
+  // ---------------- TAB 6: V0.4 HARDWARE BLOCK SPARSITY & LLM/RAG SHOWDOWN ----------------
+  let selectedV04Sparsity = null;
+  let v04SegBuilt = false;
+
+  const V4_MODEL_LABELS = {
+    zygote_v4: "Zygote v0.4",
+    rag_recency_hybrid: "RAG-RecencyHybrid",
+    rag_cosine: "RAG-Cosine",
+    rolling_summary: "RollingSummary",
+    frozen_context: "FrozenContext"
+  };
+
+  function initV04Kpis() {
+    const kpiEl = document.getElementById("v04KpiCards");
+    if (!kpiEl) return;
+
+    const spRows = V4S?.results ?? [];
+    let peakMasked = null, peakDense = null, peakN = null, maxDiff = 0;
+    spRows.forEach(r => {
+      const sm = Number(r?.speedup_vs_masked ?? 0);
+      if (peakMasked === null || sm > peakMasked) {
+        peakMasked = sm;
+        peakDense = Number(r?.speedup_vs_dense ?? 0);
+        peakN = r?.n;
+      }
+      maxDiff = Math.max(maxDiff, Number(r?.max_abs_diff ?? 0));
+    });
+
+    const z4m = V4M?.bilingual_suite?.models?.zygote_v4 ?? null;
+    const ragCosM = V4M?.bilingual_suite?.models?.rag_cosine ?? null;
+    const capArr = V4M?.capacity_probe ?? [];
+    const capLast = capArr.length > 0 ? capArr[capArr.length - 1] : null;
+    const lmeZ4 = V4M?.longmemeval_ku?.models?.zygote_v4 ?? null;
+
+    const spText = peakMasked != null ? `${peakMasked.toFixed(2)}×` : "Pending v4_sparse_bench";
+    const spSub = peakMasked != null
+      ? `vs Dense ${peakDense?.toFixed(2) ?? '—'}× (N=${peakN ?? '?'}) · MaxDiff=${maxDiff.toExponential(1)}`
+      : "等待运行 python -m zygote.v4_sparse_kernel";
+
+    const ovText = z4m?.overall_acc != null ? pct(z4m.overall_acc) : "Pending Showdown";
+    const ovSub = z4m
+      ? `Paraphrase: ${pct(z4m.paraphrase_acc ?? 0)} · Update: ${pct(z4m.update_override_acc ?? 0)}`
+      : "等待运行 python -m zygote.v4_showdown";
+
+    const staleText = z4m?.stale_rate != null ? pct(z4m.stale_rate) : "—";
+    const staleSub = z4m
+      ? `RAG-Cosine 旧值幻觉: ${ragCosM?.stale_rate != null ? pct(ragCosM.stale_rate) : '—'} · Retained: ${pct(z4m.retained_acc ?? 0)}`
+      : "矛盾覆写后过期事实幻觉抑制率";
+
+    const capText = capLast?.v4_exact_acc != null
+      ? `${pct(capLast.v4_exact_acc)} @ M=${capLast.m}`
+      : (lmeZ4?.acc != null ? `LME ${pct(lmeZ4.acc)}` : "—");
+    const capSub = capLast
+      ? `v0.3 Char @ M=${capLast.m}: ${pct(capLast.v3_exact_acc ?? 0)} · Post-Sleep: ${pct(capLast.v4_post_sleep_acc ?? 0)}`
+      : "M=30..500 容量抗串扰探针与 LongMemEval";
+
+    kpiEl.innerHTML = `
+      <div class="card">
+        <h3>硬件真稀疏峰值加速 (vs w*mask)</h3>
+        <div class="kpi-val c-teal">${spText}</div>
+        <div class="kpi-sub">${spSub}</div>
+      </div>
+      <div class="card">
+        <h3>Zygote v0.4 双语综合召回率</h3>
+        <div class="kpi-val c-violet">${ovText}</div>
+        <div class="kpi-sub">${ovSub}</div>
+      </div>
+      <div class="card">
+        <h3>Zygote v0.4 过期旧值幻觉率 ↓</h3>
+        <div class="kpi-val c-coral">${staleText}</div>
+        <div class="kpi-sub">${staleSub}</div>
+      </div>
+      <div class="card">
+        <h3>高容量精确保持 (33% 覆写后)</h3>
+        <div class="kpi-val c-teal">${capText}</div>
+        <div class="kpi-sub">${capSub}</div>
+      </div>
+    `;
+  }
+
+  function drawV04SparseBench() {
+    const phEl = document.getElementById("v04SparsePlaceholder");
+    const wrapEl = document.getElementById("v04SparseWrap");
+    if (!phEl || !wrapEl) return;
+
+    const allRows = V4S?.results ?? [];
+    if (!V4S || allRows.length === 0) {
+      phEl.style.display = "block";
+      wrapEl.style.display = "none";
+      phEl.innerHTML = `
+        <h2>v0.4 硬件真块稀疏核 (COL_DIM=32 · mx.block_masked_mm) <span class="badge badge-teal">Artifact Pending</span></h2>
+        <p style="color:var(--text-1);font-size:13.5px;">当前目录尚未检测到 <code style="font-family:var(--mono);color:var(--teal);">results/v4_sparse_bench.json</code>。运行 <code style="font-family:var(--mono);">python -m zygote.v4_sparse_kernel --out results/v4_sparse_bench.json</code> 并重新导出 Studio 后，此处将渲染 N=512..4096 Metal GPU 实测延迟与加速比分组柱状图。</p>
+      `;
+      return;
+    }
+    phEl.style.display = "none";
+    wrapEl.style.display = "block";
+
+    const uniqSp = Array.from(new Set(allRows.map(r => Number(r?.sparsity ?? 0.75)))).sort((a, b) => a - b);
+    if (selectedV04Sparsity === null) {
+      const has75 = uniqSp.find(s => Math.abs(s - 0.75) < 1e-3);
+      selectedV04Sparsity = has75 != null ? has75 : uniqSp[uniqSp.length - 1];
+    }
+
+    const segEl = document.getElementById("v04SparsitySeg");
+    if (segEl && !v04SegBuilt) {
+      segEl.innerHTML = uniqSp.map(sp => {
+        const isAct = Math.abs(sp - selectedV04Sparsity) < 1e-4;
+        return `<button class="seg-btn ${isAct ? 'active teal' : ''}" data-sp="${sp}">${(sp * 100).toFixed(1)}% Sparsity</button>`;
+      }).join("");
+      segEl.querySelectorAll(".seg-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          selectedV04Sparsity = Number(btn.dataset.sp);
+          segEl.querySelectorAll(".seg-btn").forEach(b => b.classList.remove("active", "teal"));
+          btn.classList.add("active", "teal");
+          drawV04SparseBench();
+        });
+      });
+      v04SegBuilt = true;
+    }
+
+    const rows = allRows.filter(r => Math.abs(Number(r?.sparsity ?? 0) - selectedV04Sparsity) < 1e-3);
+    const activeRows = rows.length > 0 ? rows : allRows;
+
+    const metaEl = document.getElementById("v04SparseMeta");
+    if (metaEl) {
+      metaEl.textContent = `${V4S?.device ?? 'Apple Metal GPU'} · MLX ${V4S?.mlx_version ?? '?'} · block_size=${V4S?.block_size ?? 32} · B=${V4S?.batch_size ?? 64}`;
+    }
+
+    const badgesEl = document.getElementById("v04SparseBadges");
+    if (badgesEl && activeRows.length > 0) {
+      const bestRow = activeRows.reduce((acc, r) => (Number(r?.speedup_vs_masked ?? 0) > Number(acc?.speedup_vs_masked ?? 0) ? r : acc), activeRows[0]);
+      badgesEl.innerHTML = `
+        <span class="badge badge-teal">Peak ${Number(bestRow?.speedup_vs_masked ?? 0).toFixed(2)}× vs w*mask</span>
+        <span class="badge badge-violet">Peak ${Number(bestRow?.speedup_vs_dense ?? 0).toFixed(2)}× vs Dense</span>
+      `;
+    }
+
+    const cv = document.getElementById("v04SparseCanvas");
+    if (cv && activeRows.length > 0) {
+      const ctx = cv.getContext("2d");
+      const W = cv.width, H = cv.height;
+      ctx.clearRect(0, 0, W, H);
+      const padL = 52, padR = 16, padT = 30, padB = 40;
+      const pw = W - padL - padR, ph = H - padT - padB;
+
+      let maxMs = 0.01;
+      activeRows.forEach(r => {
+        maxMs = Math.max(maxMs, Number(r?.sparse_ms ?? 0), Number(r?.masked_dense_ms ?? 0), Number(r?.dense_ms ?? 0));
+      });
+      maxMs *= 1.18;
+
+      [0, 0.25, 0.5, 0.75, 1.0].forEach(frac => {
+        const yy = padT + (1 - frac) * ph;
+        ctx.strokeStyle = "#1e293b";
+        ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(padL + pw, yy); ctx.stroke();
+        ctx.fillStyle = "#64748b"; ctx.font = "10.5px ui-monospace, monospace";
+        const valLbl = maxMs >= 5 ? (frac * maxMs).toFixed(1) : (frac * maxMs).toFixed(2);
+        ctx.fillText(valLbl + "ms", 4, yy + 4);
+      });
+
+      const groupW = pw / activeRows.length;
+      const innerPad = 14;
+      const barGap = 4;
+      const barW = Math.max(8, (groupW - innerPad * 2 - barGap * 2) / 3);
+
+      activeRows.forEach((r, idx) => {
+        const gx = padL + idx * groupW + innerPad;
+        const bars = [
+          { val: Number(r?.masked_dense_ms ?? 0), color: "#94a3b8" },
+          { val: Number(r?.dense_ms ?? 0), color: "#38bdf8" },
+          { val: Number(r?.sparse_ms ?? 0), color: "#14b8a6" }
+        ];
+        bars.forEach((b, bIdx) => {
+          const bh = Math.max(2, (b.val / maxMs) * ph);
+          const bx = gx + bIdx * (barW + barGap);
+          ctx.fillStyle = b.color;
+          ctx.fillRect(bx, padT + ph - bh, barW, bh);
+        });
+
+        // Speedup badge label above sparse bar
+        const spH = Math.max(2, (Number(r?.sparse_ms ?? 0) / maxMs) * ph);
+        const suM = Number(r?.speedup_vs_masked ?? 0).toFixed(2) + "×";
+        ctx.fillStyle = "#14b8a6";
+        ctx.font = "bold 11px ui-monospace, monospace";
+        ctx.fillText(suM, gx + 2 * (barW + barGap) - 2, Math.max(14, padT + ph - spH - 6));
+
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "11.5px ui-monospace, monospace";
+        ctx.fillText(`N=${r?.n ?? '?'}`, gx + 6, H - 15);
+      });
+    }
+
+    const tbl = document.getElementById("v04SparseTable");
+    if (tbl) {
+      const rowsHtml = activeRows.map(r => `
+        <tr>
+          <td class="mono"><strong>N=${r?.n ?? '?'}</strong></td>
+          <td class="mono">${fmtInt(r?.active_synapses ?? 0)}</td>
+          <td class="mono c-teal"><strong>${Number(r?.sparse_ms ?? 0).toFixed(3)} ms</strong></td>
+          <td class="mono">${Number(r?.masked_dense_ms ?? 0).toFixed(3)} ms</td>
+          <td class="mono">${Number(r?.dense_ms ?? 0).toFixed(3)} ms</td>
+          <td class="mono c-teal">${Number(r?.speedup_vs_masked ?? 0).toFixed(2)}× / ${Number(r?.speedup_vs_dense ?? 0).toFixed(2)}×</td>
+          <td class="mono">${Number(r?.max_abs_diff ?? 0).toExponential(1)}</td>
+        </tr>
+      `).join("");
+      tbl.innerHTML = `
+        <thead><tr><th>Dim</th><th>Active Syn</th><th>Sparse</th><th>w*mask</th><th>Dense</th><th>Speedup (M/D)</th><th>MaxDiff</th></tr></thead>
+        <tbody>${rowsHtml}</tbody>
+      `;
+    }
+  }
+
+  function drawV04Showdown() {
+    const phEl = document.getElementById("v04ShowdownPlaceholder");
+    const wrapEl = document.getElementById("v04ShowdownWrap");
+    if (!phEl || !wrapEl) return;
+
+    const bModels = V4M?.bilingual_suite?.models ?? null;
+    const capArr = V4M?.capacity_probe ?? [];
+    const lmeObj = V4M?.longmemeval_ku ?? null;
+
+    if (!V4M || (!bModels && capArr.length === 0 && !lmeObj)) {
+      phEl.style.display = "block";
+      wrapEl.style.display = "none";
+      phEl.innerHTML = `
+        <h2>v0.4 冻结 LLM 活体记忆外挂 vs RAG / RollingSummary 对决 <span class="badge badge-violet">Artifact Pending</span></h2>
+        <p style="color:var(--text-1);font-size:13.5px;">当前目录尚未检测到 <code style="font-family:var(--mono);color:var(--teal);">results/v4_showdown_metrics.json</code>。运行 <code style="font-family:var(--mono);">python -m zygote.v4_showdown --results-dir results</code> 并重新导出 Studio 后，此处将渲染中英双语矛盾+改写对决柱状图、M=30..500 容量扩展曲线及真实 LongMemEval Knowledge-Update 榜单。</p>
+      `;
+      return;
+    }
+    phEl.style.display = "none";
+    wrapEl.style.display = "block";
+
+    const llmBadge = document.getElementById("v04LlmBadge");
+    if (llmBadge) {
+      llmBadge.textContent = V4M?.llm_model ?? "Frozen Qwen3-4B-4bit";
+    }
+
+    // 1. Dynamic Bilingual QA Showdown Grouped Bar Chart
+    const preferredOrder = ["zygote_v4", "rag_recency_hybrid", "rag_cosine", "rolling_summary", "frozen_context"];
+    const mKeys = bModels
+      ? [...preferredOrder.filter(k => bModels[k] != null), ...Object.keys(bModels).filter(k => !preferredOrder.includes(k))]
+      : [];
+
+    const scv = document.getElementById("v04ShowdownCanvas");
+    if (scv && bModels && mKeys.length > 0) {
+      const ctx = scv.getContext("2d");
+      const W = scv.width, H = scv.height;
+      ctx.clearRect(0, 0, W, H);
+      const padL = 46, padR = 14, padT = 22, padB = 46;
+      const pw = W - padL - padR, ph = H - padT - padB;
+
+      [0, 0.25, 0.5, 0.75, 1.0].forEach(yv => {
+        const yy = padT + (1 - yv) * ph;
+        ctx.strokeStyle = "#1e293b";
+        ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(padL + pw, yy); ctx.stroke();
+        ctx.fillStyle = "#64748b"; ctx.font = "11px ui-monospace, monospace";
+        ctx.fillText(Math.round(yv * 100) + "%", 6, yy + 4);
+      });
+
+      const barMetrics = [
+        { key: "paraphrase_acc", color: "#38bdf8" },
+        { key: "update_override_acc", color: "#14b8a6" },
+        { key: "retained_acc", color: "#8b5cf6" },
+        { key: "stale_rate", color: "#fb7185" }
+      ];
+
+      const groupW = pw / mKeys.length;
+      const innerPad = 10;
+      const barGap = 3;
+      const barW = Math.max(6, (groupW - innerPad * 2 - barGap * (barMetrics.length - 1)) / barMetrics.length);
+
+      mKeys.forEach((mKey, gIdx) => {
+        const gx = padL + gIdx * groupW + innerPad;
+        const rec = bModels[mKey] ?? {};
+        barMetrics.forEach((bm, bIdx) => {
+          const val = Math.max(0, Math.min(1, Number(rec[bm.key] ?? 0)));
+          const bh = val * ph;
+          const bx = gx + bIdx * (barW + barGap);
+          ctx.fillStyle = bm.color;
+          ctx.fillRect(bx, padT + ph - bh, barW, Math.max(2, bh));
+        });
+
+        ctx.fillStyle = mKey === "zygote_v4" ? "#14b8a6" : "#cbd5e1";
+        ctx.font = (mKey === "zygote_v4" ? "bold " : "") + "10.5px ui-monospace, monospace";
+        const disp = V4_MODEL_LABELS[mKey] ?? mKey;
+        ctx.fillText(disp.slice(0, 15), gx - 2, H - 18);
+      });
+    }
+
+    // 2. Capacity Probe Line Chart (M=30..500)
+    const ccv = document.getElementById("v04CapacityCanvas");
+    if (ccv) {
+      const ctx = ccv.getContext("2d");
+      const W = ccv.width, H = ccv.height;
+      ctx.clearRect(0, 0, W, H);
+      const padL = 46, padR = 20, padT = 22, padB = 46;
+      const pw = W - padL - padR, ph = H - padT - padB;
+
+      [0, 0.25, 0.5, 0.75, 1.0].forEach(yv => {
+        const yy = padT + (1 - yv) * ph;
+        ctx.strokeStyle = "#1e293b";
+        ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(padL + pw, yy); ctx.stroke();
+        ctx.fillStyle = "#64748b"; ctx.font = "11px ui-monospace, monospace";
+        ctx.fillText(Math.round(yv * 100) + "%", 6, yy + 4);
+      });
+
+      if (capArr.length > 0) {
+        const series = [
+          { key: "v4_exact_acc", color: "#14b8a6", dash: [], width: 2.5 },
+          { key: "v4_post_sleep_acc", color: "#38bdf8", dash: [5, 4], width: 2.0 },
+          { key: "v3_exact_acc", color: "#fb7185", dash: [], width: 2.0 }
+        ];
+        series.forEach(sr => {
+          ctx.beginPath();
+          capArr.forEach((row, idx) => {
+            const xx = padL + (idx / Math.max(capArr.length - 1, 1)) * pw;
+            const val = Math.max(0, Math.min(1, Number(row?.[sr.key] ?? 0)));
+            const yy = padT + (1 - val) * ph;
+            if (idx === 0) ctx.moveTo(xx, yy); else ctx.lineTo(xx, yy);
+          });
+          ctx.strokeStyle = sr.color;
+          ctx.lineWidth = sr.width;
+          ctx.setLineDash(sr.dash);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          capArr.forEach((row, idx) => {
+            const xx = padL + (idx / Math.max(capArr.length - 1, 1)) * pw;
+            const val = Math.max(0, Math.min(1, Number(row?.[sr.key] ?? 0)));
+            const yy = padT + (1 - val) * ph;
+            ctx.beginPath();
+            ctx.arc(xx, yy, 3.6, 0, Math.PI * 2);
+            ctx.fillStyle = sr.color;
+            ctx.fill();
+          });
+        });
+
+        capArr.forEach((row, idx) => {
+          const xx = padL + (idx / Math.max(capArr.length - 1, 1)) * pw;
+          ctx.fillStyle = "#cbd5e1";
+          ctx.font = "11px ui-monospace, monospace";
+          ctx.fillText(`M=${row?.m ?? '?'}`, Math.max(padL, Math.min(W - 54, xx - 18)), H - 18);
+        });
+      } else {
+        ctx.fillStyle = "#64748b";
+        ctx.font = "12.5px -apple-system, sans-serif";
+        ctx.fillText("No capacity_probe entries present in payload.", padL + 20, padT + ph / 2);
+      }
+    }
+
+    // 3. Bilingual Showdown Table
+    const bTbl = document.getElementById("v04BilingualTable");
+    if (bTbl && bModels) {
+      const rowsHtml = mKeys.map(mKey => {
+        const m = bModels[mKey] ?? {};
+        const isZ4 = mKey === "zygote_v4";
+        const nameCol = isZ4 ? "var(--teal)" : "var(--text-0)";
+        return `
+          <tr>
+            <td><strong style="color:${nameCol}">${V4_MODEL_LABELS[mKey] ?? mKey}</strong></td>
+            <td class="mono ${isZ4 ? 'c-teal' : ''}">${pct(m.overall_acc ?? 0)}</td>
+            <td class="mono">${pct(m.paraphrase_acc ?? 0)}</td>
+            <td class="mono">${pct(m.update_override_acc ?? 0)}</td>
+            <td class="mono">${pct(m.retained_acc ?? 0)}</td>
+            <td class="mono c-rose">${pct(m.stale_rate ?? 0)}</td>
+            <td class="mono">${Number(m.avg_write_ms ?? 0).toFixed(2)} / ${Number(m.avg_query_ms ?? 0).toFixed(2)} ms</td>
+            <td class="mono">${Number(m.memory_kb ?? 0).toFixed(1)} KB</td>
+          </tr>
+        `;
+      }).join("");
+      bTbl.innerHTML = `
+        <thead><tr><th>System</th><th>Overall</th><th>Paraphrase</th><th>Update Ovr</th><th>Retained</th><th>Stale ↓</th><th>W / Q (ms)</th><th>Mem</th></tr></thead>
+        <tbody>${rowsHtml}</tbody>
+      `;
+    }
+
+    // 4. Real LongMemEval Knowledge-Update Table + Capacity Summary Table
+    const lmeBadge = document.getElementById("v04LmeBadge");
+    const lmeWrap = document.getElementById("v04LmeWrap");
+    if (lmeWrap) {
+      if (lmeObj && lmeObj.models && Object.keys(lmeObj.models).length > 0) {
+        if (lmeBadge) lmeBadge.textContent = `LongMemEval n=${lmeObj.n_items ?? '?'}`;
+        const lmeModels = lmeObj.models;
+        const lKeys = [
+          ...preferredOrder.filter(k => lmeModels[k] != null),
+          ...Object.keys(lmeModels).filter(k => !preferredOrder.includes(k))
+        ];
+        const lRows = lKeys.map(k => {
+          const st = lmeModels[k] ?? {};
+          const isZ4 = k === "zygote_v4";
+          return `
+            <tr>
+              <td><strong style="color:${isZ4 ? 'var(--teal)' : 'var(--text-0)'}">${V4_MODEL_LABELS[k] ?? k}</strong></td>
+              <td class="mono ${isZ4 ? 'c-teal' : ''}">${pct(st.acc ?? 0)}</td>
+              <td class="mono">${pct(st.stale_rate ?? 0)}</td>
+              <td class="mono">${Number(st.avg_latency_ms ?? 0).toFixed(1)} ms</td>
+            </tr>
+          `;
+        }).join("");
+        lmeWrap.innerHTML = `
+          <table class="table-cmp">
+            <thead><tr><th>LongMemEval (KU)</th><th>Accuracy</th><th>Stale ↓</th><th>Avg Latency</th></tr></thead>
+            <tbody>${lRows}</tbody>
+          </table>
+        `;
+      } else {
+        if (lmeBadge) lmeBadge.textContent = "Capacity Scaling";
+        lmeWrap.innerHTML = `<p style="font-size:12.5px;color:var(--text-1);">LongMemEval Knowledge-Update 子集未启用或本地缓存不存在。</p>`;
+      }
+    }
+
+    const capTblWrap = document.getElementById("v04CapTableWrap");
+    if (capTblWrap && capArr.length > 0) {
+      const cRows = capArr.map(r => `
+        <tr>
+          <td class="mono"><strong>M=${r?.m ?? '?'}</strong></td>
+          <td class="mono c-rose">${pct(r?.v3_exact_acc ?? 0)}</td>
+          <td class="mono c-teal"><strong>${pct(r?.v4_exact_acc ?? 0)}</strong></td>
+          <td class="mono">${pct(r?.v4_update_acc ?? 0)}</td>
+          <td class="mono c-violet">${pct(r?.v4_post_sleep_acc ?? 0)}</td>
+          <td class="mono">${Number(r?.v4_mem_kb ?? 0).toFixed(0)} KB</td>
+        </tr>
+      `).join("");
+      capTblWrap.innerHTML = `
+        <table class="table-cmp">
+          <thead><tr><th>Slots</th><th>v0.3 Exact</th><th>v0.4 Exact</th><th>v0.4 Update</th><th>v0.4 Sleep</th><th>Mem</th></tr></thead>
+          <tbody>${cRows}</tbody>
+        </table>
+      `;
+    }
+  }
+
+  function drawV04() {
+    initV04Kpis();
+    drawV04SparseBench();
+    drawV04Showdown();
+  }
+
   function renderAllActive() {
     drawExpansionChart();
     drawV01();
@@ -2003,6 +2524,7 @@ canvas {
     updateStepperUI();
     drawLesionLab();
     drawV03();
+    drawV04();
   }
 
   initOverview();
