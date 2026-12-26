@@ -66,7 +66,7 @@
 - **[ml-explore/mlx-lm](https://github.com/ml-explore/mlx-lm)**（8,075★，**MIT**，`2026-12-17` 推送，`一手源码核查`）：
   - `mlx_lm/models/qwen3/model.py`（L38, L102）与 `mlx_lm/models/llama/model.py`（L48, L118）均原生暴露 `input_embeddings: Optional[mx.array] = None`。
   - **MVP 挂载方案**：不改一行 `mlx-lm` 源码——`Zygote` 接收本轮 query 嵌入后经活体突触检索出 `K=4~8` 个潜空间记忆前缀向量，直接拼到 `input_embeddings` 前部送入冻结的本地 `Qwen3 / Llama`（参考 [wangyu-ustc/MemoryLLM](https://github.com/wangyu-ustc/MemoryLLM) `M+` [arXiv:2502.00592](https://arxiv.org/abs/2502.00592) 潜空间记忆前缀与 [IBM-Labs/larimar](https://github.com/IBM-Labs/larimar) 侧车范式；Meta [facebookresearch/memory](https://github.com/facebookresearch/memory) 属集群预训练架构且 `license=NOASSERTION`，不采用）。
-- **个人真实非平稳试验田**：除公开基准 `LongMemEval` 外，可直接对接本机 [organon](file:///Users/runking/dev/organon/README.md)（`v0.6.0`）的跨会话共激活与意图路由流，实测零云费、零反传下的本地持续自适应效果。
+- **个人真实非平稳试验田**：除公开基准 `LongMemEval` 外，可直接对接 [organon](https://github.com/monkey-sking/organon)（`v0.6.0`）的跨会话共激活与意图路由流，实测零云费、零反传下的本地持续自适应效果。
 
 ### 3. 深层无反传学习与程序级开放式演化（`v0.3 → v0.4` 备选）
 - **Equilibrium Propagation + 睡眠重放**（`一手 arXiv 摘要`）：[arXiv:2509.26003](https://arxiv.org/abs/2509.26003)（残差跳连将 Hopfield 能量网 EP 可训深度翻倍）与 [arXiv:2508.14081](https://arxiv.org/abs/2508.14081)（多层循环 EP 引入睡眠重放缓解类增量灾难性遗忘）；叠加主动树突（Active Dendrites，`二手摘要`）可用于多层上下文子回路切分。

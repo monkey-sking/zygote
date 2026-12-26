@@ -4,7 +4,7 @@ Evolves real, executable Python update rules across TWO strictly isolated island
   - Island A (`backprop_free`): zero `W2.T` weight transport, zero gradients, strictly local.
   - Island B (`gradient_allowed`): exact local gradients + `O(param_count)` optimizer state.
 
-Code mutator: dispatches real `Gemini.app` jobs via `/Users/runking/.local/bin/gemini-app-delegate`
+Code mutator: dispatches optional `Gemini.app` jobs via `gemini-app-delegate` (when installed)
 (independent Gemini App quota, ZERO `--direct` edits, ZERO `val`/`test` info leaked to prompts!),
 with automatic AST validation + clean structural-mutation fallback so the pipeline reliably
 evaluates 30–45+ distinct real Python programs across both islands.
@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import time
 from typing import Any
@@ -34,6 +35,7 @@ from .v9_datasets import load_etth1_splits, load_fashion_mnist_splits, make_fmni
 from .v9_sandbox import (
     SandboxError,
     compile_candidate,
+    eval_etth1_reference_baselines,
     eval_on_etth1_stream,
     eval_on_fmnist_stream,
     eval_on_robot_arm_ood,
@@ -44,7 +46,7 @@ from .v9_sandbox import (
     make_lion_fn,
 )
 
-GEMINI_CLI = "/Users/runking/.local/bin/gemini-app-delegate"
+GEMINI_CLI = shutil.which("gemini-app-delegate") or "gemini-app-delegate"
 
 
 # ---------------------------------------------------------------------------
@@ -245,7 +247,7 @@ def evaluate_candidate_on_train(
         fn, nodes = compile_candidate(entry.source, entry.island)
         entry.ast_nodes = nodes
         fm = eval_on_fmnist_stream(fn, entry.island, fmnist_train_tasks, d_hid=48, seed=1, timeout_s=10)
-        et = eval_on_etth1_stream(fn, entry.island, etth1_train_x, etth1_train_y, d_hid=48, seed=1, timeout_s=10, max_steps=1800)
+        et = eval_on_etth1_stream(fn, entry.island, etth1_train_x, etth1_train_y, d_hid=48, seed=1, timeout_s=10, max_steps=1800, feedback_delay=6)
         entry.fmnist_train_acc = fm["mean_acc"]
         entry.fmnist_train_late = fm["late_acc"]
         entry.etth1_train_mse = et["mean_mse"]
@@ -302,7 +304,7 @@ def ingest_existing_handoff_results(handoff_root: Path) -> dict[str, list[tuple[
 def dispatch_combined_gen2_gemini(
     elites_a: list[ProgramEntry],
     elites_b: list[ProgramEntry],
-    workdir: str = "/Users/runking/dev/zygote",
+    workdir: str = ".",
     timeout_s: int = 320,
 ) -> dict[str, list[tuple[str, str]]]:
     """Single combined Gen-2 `Gemini.app` dispatch (NO concurrent queueing, ZERO val/test info)."""
@@ -323,7 +325,8 @@ def dispatch_combined_gen2_gemini(
         "HARD AST RULES: NO import, NO open/exec/eval, NO while, NO dunders, NO .append/.extend/.copy. "
         "Available: `np` (maximum, minimum, tanh, exp, log, log1p, sqrt, abs, sign, clip, outer, dot, matmul, sum, mean, std, var, where, square, power, zeros_like, ones_like, linalg.norm), `math`. "
         "`aux` pre-allocated arrays: m1,v1,mb1,vb1,m2,v2,mb2,vb2,fast2,act_ema,x_var,h_var,err_var,util,age,g_prev1,g_prev2,step_scalar. "
-        "Remember: `pred = h @ W2 + b2 + h @ aux['fast2']`; `err = target - pred`.\n\n"
+        "Remember: `pred = h @ W2 + b2 + h @ aux['fast2']`; `err = target - pred`. "
+        "ETTh1 6h forecasting enforces strict causal `feedback_delay=6` (labels arrive 6 steps later, so rapid 1-step target echoing fails).\n\n"
         f"Island A top train parents:\n{blk_a}\n\n"
         f"Island B top train parents:\n{blk_b}\n\n"
         "Output EXACTLY 4 `update_rule` + 4 `optimizer_step` candidates, each as a 1-line hypothesis followed by a ```python ... ``` block. Do NOT edit any repository files."
@@ -364,7 +367,7 @@ def dispatch_gemini_mutations(
     elites: list[ProgramEntry],
     round_idx: int,
     n_candidates: int = 4,
-    workdir: str = "/Users/runking/dev/zygote",
+    workdir: str = ".",
     timeout_s: int = 210,
 ) -> list[tuple[str, str]]:
     """Ask `Gemini.app` (independent quota, NO `--direct` edits, NO val/test info) for new Python update laws."""
@@ -621,7 +624,7 @@ def tune_v9_baselines(
     """Sweep all 5 industrial baselines strictly on `val` splits (zero test peeking!)."""
     def _score(fn: Any, island: str) -> float:
         fm = eval_on_fmnist_stream(fn, island, fm_val_tasks, d_hid=64, seed=7, timeout_s=15)
-        et = eval_on_etth1_stream(fn, island, et_val_x, et_val_y, d_hid=64, seed=7, timeout_s=15, max_steps=2000)
+        et = eval_on_etth1_stream(fn, island, et_val_x, et_val_y, d_hid=64, seed=7, timeout_s=15, max_steps=2000, feedback_delay=6)
         return _compute_combined_fitness(fm["mean_acc"], fm["late_acc"], et["mean_mse"], 0)
 
     # 1. Standard Adam (beta1=0.9, beta2=0.999)
@@ -851,7 +854,7 @@ def run_v9_evolve(
         for e in top_train:
             fn, _ = compile_candidate(e.source, island)
             fm_v = eval_on_fmnist_stream(fn, island, fm_val_tasks, d_hid=64, seed=7, timeout_s=15)
-            et_v = eval_on_etth1_stream(fn, island, et_va_x, et_va_y, d_hid=64, seed=7, timeout_s=15, max_steps=2000)
+            et_v = eval_on_etth1_stream(fn, island, et_va_x, et_va_y, d_hid=64, seed=7, timeout_s=15, max_steps=2000, feedback_delay=6)
             vs = _compute_combined_fitness(fm_v["mean_acc"], fm_v["late_acc"], et_v["mean_mse"], 0)
             e.val_score = vs
             e.val_metrics = {"fmnist_mean": round(fm_v["mean_acc"], 4), "fmnist_late": round(fm_v["late_acc"], 4), "etth1_mse": round(et_v["mean_mse"], 4)}
@@ -889,8 +892,8 @@ def run_v9_evolve(
             fm_early.append(r["early_acc"])
             fm_ret.append(r["retention"])
 
-        # Held-out future ETTh1 (strict chronological future ~6 months)
-        et_r = eval_on_etth1_stream(fn, island, et_te_x, et_te_y, d_hid=64, seed=201, timeout_s=30, max_steps=4300)
+        # Held-out future ETTh1 (strict chronological future ~6 months, strict causal feedback_delay=6)
+        et_r = eval_on_etth1_stream(fn, island, et_te_x, et_te_y, d_hid=64, seed=201, timeout_s=30, max_steps=4300, feedback_delay=6)
 
         # Zero-shot OOD transfer to Lagrangian 2-link manipulator (80 regimes x 5 seeds)
         arm_r = eval_on_robot_arm_ood(fn, island, n_regimes=80, steps_per_regime=75, seeds=(301, 302, 303, 304, 305), d_hid=64)
@@ -949,7 +952,7 @@ def run_v9_evolve(
         for var_name, vfn in (("champion_full", raw_fn), ("champion_no_fast2", _no_fast), (seed_id, seed_fn)):
             t_tasks = make_fmnist_continual_tasks(*fmnist["test"], n_tasks=25, steps_per_task=180, seed=201)
             fm_ab = eval_on_fmnist_stream(vfn, island, t_tasks, d_hid=64, seed=201, timeout_s=30)
-            et_ab = eval_on_etth1_stream(vfn, island, et_te_x, et_te_y, d_hid=64, seed=201, timeout_s=30, max_steps=4300)
+            et_ab = eval_on_etth1_stream(vfn, island, et_te_x, et_te_y, d_hid=64, seed=201, timeout_s=30, max_steps=4300, feedback_delay=6)
             row_res[var_name] = {
                 "fmnist_mean": round(fm_ab["mean_acc"], 4),
                 "fmnist_late": round(fm_ab["late_acc"], 4),
@@ -958,8 +961,10 @@ def run_v9_evolve(
             print(f"  {label} | {var_name:22s} | FM={100*fm_ab['mean_acc']:.2f}% (late {100*fm_ab['late_acc']:.2f}%) | ETT={et_ab['mean_mse']:.4f}")
         ablation_study[label] = row_res
 
+    # Frozen snapshot of original v0.9 archive is preserved in `v9_evolve_archive_v09_frozen.json`
+    # so re-running evolution never overwrites the historical causality-audit archive.
     arch_dicts = [e.to_dict() for e in archive]
-    (out_dir / "v9_evolve_archive.json").write_text(
+    (out_dir / "v9_evolve_archive_latest.json").write_text(
         json.dumps({"schema_version": "v9_evolve_archive", "total": len(arch_dicts), "entries": arch_dicts}, indent=2),
         encoding="utf-8",
     )
@@ -987,13 +992,173 @@ def run_v9_evolve(
     return metrics
 
 
+def run_v9_causality_audit(
+    results_dir: str | Path = "results",
+    cache_dir: str | Path = "data/v9_cache",
+    test_seeds: tuple[int, ...] = (201, 202, 203, 204, 205),
+) -> dict[str, Any]:
+    """Post-v0.9 Causality Audit (`v0.9.1`): 5-seed comparison of `delay=0` (leaky) vs `delay=6` (strict causal) on ETTh1."""
+    out_dir = Path(results_dir)
+    etth1 = load_etth1_splits(cache_dir=cache_dir, horizon=6, guard_gap=48)
+    fmnist = load_fashion_mnist_splits(cache_dir=cache_dir)
+    fm_val_tasks = make_fmnist_continual_tasks(*fmnist["val"], n_tasks=12, steps_per_task=160, seed=22)
+    et_va_x, et_va_y = etth1["val"]
+    et_te_x, et_te_y = etth1["test"]
+
+    frozen_arc = out_dir / "v9_evolve_archive_v09_frozen.json"
+    arc_path = frozen_arc if frozen_arc.exists() else (out_dir / "v9_evolve_archive.json")
+    archive_data = json.loads(arc_path.read_text(encoding="utf-8"))
+    v9_metrics = json.loads((out_dir / "v9_metrics.json").read_text(encoding="utf-8"))
+    entries = [e for e in archive_data["entries"] if e.get("valid")]
+
+    # 1. Re-score ALL valid archived programs on `val` under strict causal `feedback_delay=6`
+    causal_val_best: dict[str, dict[str, Any]] = {}
+    for island in ("backprop_free", "gradient_allowed"):
+        best_row = None
+        for e in entries:
+            if e["island"] != island:
+                continue
+            fn, _ = compile_candidate(e["source"], island)
+            try:
+                et_v = eval_on_etth1_stream(fn, island, et_va_x, et_va_y, d_hid=64, seed=7, timeout_s=15, max_steps=2000, feedback_delay=6)
+                fm_v = eval_on_fmnist_stream(fn, island, fm_val_tasks, d_hid=64, seed=7, timeout_s=15)
+            except Exception:  # noqa: BLE001
+                continue
+            score = _compute_combined_fitness(fm_v["mean_acc"], fm_v["late_acc"], et_v["mean_mse"], 0)
+            row = {
+                "id": e["id"],
+                "origin": e["origin"],
+                "hypothesis": e["hypothesis"],
+                "source": e["source"],
+                "val_score_causal": round(score, 4),
+                "val_etth1_mse_d6": round(et_v["mean_mse"], 4),
+                "val_fmnist_mean": round(fm_v["mean_acc"], 4),
+            }
+            if best_row is None or score > best_row["val_score_causal"]:
+                best_row = row
+        assert best_row is not None
+        causal_val_best[island] = best_row
+        print(f"[v9.1-audit] Causal val winner ({island}): {best_row['id']} ({best_row['origin']}) val_ETT_d6={best_row['val_etth1_mse_d6']:.4f} val_FM={100*best_row['val_fmnist_mean']:.2f}%")
+
+    # 2. Fairly re-tune baselines on `val` under strict causal `feedback_delay=6`
+    tuned_causal = tune_v9_baselines(fm_val_tasks, et_va_x, et_va_y)
+
+    # 3. Reference non-neural baselines (persistence, diagnostic 1h-lag leak, causal Online RLS)
+    refs_d6 = eval_etth1_reference_baselines(et_te_x, et_te_y, feedback_delay=6, max_steps=4300)
+    refs_d0 = eval_etth1_reference_baselines(et_te_x, et_te_y, feedback_delay=0, max_steps=4300)
+
+    # 4. Head-to-head 5-seed ETTh1 test (`max_steps=4300`, `seeds=201..205`): delay=0 vs delay=6
+    old_a = v9_metrics["champions"]["backprop_free"]
+    old_b = v9_metrics["champions"]["gradient_allowed"]
+    old_a_fn = compile_candidate(old_a["source"], "backprop_free")[0]
+
+    def _old_a_no_fast2(state, x, pre, h, pred, err, B_fb, aux):
+        old_a_fn(state, x, pre, h, pred, err, B_fb, aux)
+        aux["fast2"].fill(0.0)
+
+    specs: list[tuple[str, str, Any, str]] = [
+        ("v9_champ_a_leaky_sel", f"v0.9 Island A ({old_a['id']})", old_a_fn, "backprop_free"),
+        ("v9_champ_a_no_fast2", f"v0.9 Island A (no fast2)", _old_a_no_fast2, "backprop_free"),
+        ("v9_champ_b_leaky_sel", f"v0.9 Island B ({old_b['id']})", compile_candidate(old_b["source"], "gradient_allowed")[0], "gradient_allowed"),
+        ("v9_1_causal_champ_a", f"Causal Island A ({causal_val_best['backprop_free']['id']})", compile_candidate(causal_val_best["backprop_free"]["source"], "backprop_free")[0], "backprop_free"),
+        ("v9_1_causal_champ_b", f"Causal Island B ({causal_val_best['gradient_allowed']['id']})", compile_candidate(causal_val_best["gradient_allowed"]["source"], "gradient_allowed")[0], "gradient_allowed"),
+        ("tuned_cbp_causal", "Tuned CBP (Nat'24)", make_cbp_fn(lr=tuned_causal["cbp"]["lr"], replacement_rate=tuned_causal["cbp"]["replacement_rate"]), "gradient_allowed"),
+        ("tuned_adam_causal", "Tuned Adam", make_adam_fn(lr=tuned_causal["adam"]["lr"]), "gradient_allowed"),
+        ("tuned_fast_rmsprop_causal", "Tuned Fast RMSProp", make_fast_rmsprop_fn(lr=tuned_causal["fast_rmsprop"]["lr"], beta2=tuned_causal["fast_rmsprop"]["beta2"]), "gradient_allowed"),
+        ("tuned_lion_causal", "Tuned Lion", make_lion_fn(lr=tuned_causal["lion"]["lr"], beta1=tuned_causal["lion"]["beta1"], beta2=tuned_causal["lion"]["beta2"]), "gradient_allowed"),
+        ("frozen_rf_nlms_causal", "Frozen RF+NLMS (0-BP)", make_frozen_rf_nlms_fn(lr=tuned_causal["frozen_rf_nlms"]["lr"]), "backprop_free"),
+    ]
+
+    comparison: dict[str, Any] = {}
+    for key, label, fn, isl in specs:
+        d0_mses, d0_maes, d6_mses, d6_maes = [], [], [], []
+        for s in test_seeds:
+            r0 = eval_on_etth1_stream(fn, isl, et_te_x, et_te_y, d_hid=64, seed=s, timeout_s=30, max_steps=4300, feedback_delay=0)
+            r6 = eval_on_etth1_stream(fn, isl, et_te_x, et_te_y, d_hid=64, seed=s, timeout_s=30, max_steps=4300, feedback_delay=6)
+            d0_mses.append(r0["mean_mse"]); d0_maes.append(r0["mean_mae"])
+            d6_mses.append(r6["mean_mse"]); d6_maes.append(r6["mean_mae"])
+        m0, s0 = float(np.mean(d0_mses)), float(np.std(d0_mses))
+        m6, s6 = float(np.mean(d6_mses)), float(np.std(d6_mses))
+        comparison[key] = {
+            "label": label,
+            "island": isl,
+            "delay0_mse": round(m0, 4),
+            "delay0_mse_std": round(s0, 4),
+            "delay0_mae": round(float(np.mean(d0_maes)), 4),
+            "delay6_mse": round(m6, 4),
+            "delay6_mse_std": round(s6, 4),
+            "delay6_mae": round(float(np.mean(d6_maes)), 4),
+            "collapse_ratio": round(m6 / max(m0, 1e-8), 2),
+        }
+        print(f"  {label:38s} | delay=0: {m0:.4f}±{s0:.4f} | delay=6: {m6:.4f}±{s6:.4f} ({m6/m0:.2f}x)")
+
+    audit = {
+        "schema_version": "v9_1_causality_audit",
+        "horizon_h": 6,
+        "test_steps": 4300,
+        "test_seeds": list(test_seeds),
+        "reference_baselines": {
+            "causal_6h_persistence_mse": round(refs_d6["causal_6h_persistence"]["mean_mse"], 4),
+            "diagnostic_leaked_1h_lag_mse": round(refs_d6["diagnostic_leaked_1h_lag"]["mean_mse"], 4),
+            "online_linear_rls_delay0_mse": round(refs_d0["online_linear_rls"]["mean_mse"], 4),
+            "online_linear_rls_delay6_mse": round(refs_d6["online_linear_rls"]["mean_mse"], 4),
+        },
+        "causal_val_reselected": {k: {kk: vv for kk, vv in v.items() if kk != "source"} for k, v in causal_val_best.items()},
+        "causal_val_tuned_baselines": tuned_causal,
+        "etth1_test_comparison": comparison,
+    }
+    (out_dir / "v9_1_causality_audit.json").write_text(json.dumps(audit, indent=2), encoding="utf-8")
+
+    # Crisp before-vs-after audit plot (5-seed mean ± std)
+    plot_keys = [
+        ("v9_champ_a_leaky_sel", "v0.9 Island A\n(g1_b_3_gem, 0-BP)"),
+        ("v9_champ_a_no_fast2", "v0.9 Island A\n(no fast2 ablation)"),
+        ("v9_1_causal_champ_a", f"Causal Island A\n({causal_val_best['backprop_free']['id']}, 0-BP)"),
+        ("v9_1_causal_champ_b", f"Causal Island B\n({causal_val_best['gradient_allowed']['id']}, Grad)"),
+        ("tuned_fast_rmsprop_causal", "Fast RMSProp\n(val-tuned)"),
+        ("tuned_adam_causal", "Standard Adam\n(val-tuned)"),
+        ("tuned_cbp_causal", "Continual BP\n(Nat'24, val-tuned)"),
+    ]
+    fig, ax = plt.subplots(figsize=(10.8, 5.8), facecolor="#ffffff")
+    y_pos = np.arange(len(plot_keys) + 1)
+    d0_vals = [comparison[k]["delay0_mse"] for k, _ in plot_keys] + [audit["reference_baselines"]["online_linear_rls_delay0_mse"]]
+    d6_vals = [comparison[k]["delay6_mse"] for k, _ in plot_keys] + [audit["reference_baselines"]["online_linear_rls_delay6_mse"]]
+    d6_stds = [comparison[k]["delay6_mse_std"] for k, _ in plot_keys] + [0.0]
+    y_labels = [lbl for _, lbl in plot_keys] + ["Online Linear RLS\n(Causal Linear)"]
+    ax.barh(y_pos + 0.18, d0_vals, height=0.34, color="#94a3b8", alpha=0.85, label="Original delay=0 (leaky immediate target)")
+    ax.barh(y_pos - 0.18, d6_vals, xerr=d6_stds, height=0.34, color="#0f172a", alpha=0.92, capsize=2.5, label="Strict causal delay=6 (5-seed mean ± std)")
+    ax.axvline(audit["reference_baselines"]["diagnostic_leaked_1h_lag_mse"], color="#dc2626", linestyle="--", linewidth=1.2, label=f"Leaked 1h-lag floor ({audit['reference_baselines']['diagnostic_leaked_1h_lag_mse']:.3f})")
+    ax.axvline(audit["reference_baselines"]["causal_6h_persistence_mse"], color="#d97706", linestyle=":", linewidth=1.3, label=f"Causal 6h persistence ({audit['reference_baselines']['causal_6h_persistence_mse']:.2f})")
+    for yi, (v0, v6, sd6) in enumerate(zip(d0_vals, d6_vals, d6_stds)):
+        ax.text(v0 + 0.04, yi + 0.18, f"{v0:.3f}", va="center", fontsize=8.0, color="#475569")
+        lbl6 = f"{v6:.3f}±{sd6:.2f}" if sd6 > 0.005 else f"{v6:.3f}"
+        ax.text(v6 + sd6 + 0.05, yi - 0.18, lbl6, va="center", fontsize=8.0, fontweight="bold", color="#0f172a")
+    ax.set_yticks(y_pos)
+    ax.set_yticklabels(y_labels, fontsize=8.6)
+    ax.invert_yaxis()
+    ax.set_xlabel("ETTh1 Unseen Future 6h MSE ↓ (5 seeds, lower is better)")
+    ax.set_title("Post-v0.9 Causality Audit (5-Seed): How delay=0 Inverted Online Rule Rankings on ETTh1", fontweight="bold", fontsize=10.8)
+    ax.set_xlim(0, max(max(d6_vals), audit["reference_baselines"]["causal_6h_persistence_mse"]) * 1.24)
+    ax.grid(axis="x", alpha=0.25)
+    ax.legend(loc="lower right", fontsize=7.8)
+    plt.tight_layout()
+    fig.savefig(out_dir / "v9_1_causality_audit.png", dpi=150)
+    plt.close(fig)
+    print(f"[v9.1-audit] Saved {out_dir / 'v9_1_causality_audit.json'} & v9_1_causality_audit.png")
+    return audit
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run Zygote v0.9 (Zygote-Evolve) symbolic law evolution.")
     parser.add_argument("--results-dir", type=str, default="results")
     parser.add_argument("--cache-dir", type=str, default="data/v9_cache")
     parser.add_argument("--rounds", type=int, default=5)
     parser.add_argument("--no-gemini", action="store_true")
+    parser.add_argument("--audit-causality", action="store_true", help="Run Post-v0.9 delay=0 vs delay=6 causality audit.")
     args = parser.parse_args(argv)
+    if args.audit_causality:
+        run_v9_causality_audit(results_dir=args.results_dir, cache_dir=args.cache_dir)
+        return 0
     run_v9_evolve(
         results_dir=args.results_dir,
         cache_dir=args.cache_dir,

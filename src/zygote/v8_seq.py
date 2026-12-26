@@ -101,8 +101,13 @@ def build_multidomain_stream(
     seg_len: int,
     offset_idx: int = 0,
     n_rounds: int = 2,
+    n_offsets: int = 3,
 ) -> list[tuple[str, bytes]]:
-    """Build deterministic multi-round domain-switching stream strictly inside one split."""
+    """Build deterministic multi-round domain-switching stream strictly inside one split.
+
+    Partitions each domain buffer into `n_offsets * n_rounds` strictly non-overlapping windows
+    (zero shared byte positions across `offset_idx in 0..n_offsets-1` and rounds `0..n_rounds-1`).
+    """
     if n_rounds == 1:
         order = ["Python", "Markdown_EN", "JSON", "Chinese_Prose"]
     else:
@@ -115,14 +120,22 @@ def build_multidomain_stream(
         for r in range(n_rounds):
             order.extend(base_orders[(r + offset_idx) % len(base_orders)])
     segs: list[tuple[str, bytes]] = []
-    for k_i, dom in enumerate(order):
+    seen_round: dict[str, int] = {}
+    slots_per_dom = max(1, n_offsets * n_rounds)
+    for dom in order:
         buf = split_corpora[dom]
-        max_start = len(buf) - seg_len
-        if max_start <= 0:
-            raise ValueError(f"Split '{dom}' ({len(buf)} B) shorter than seg_len={seg_len}")
-        # Evenly spread offset_idx windows within this split so test offsets are disjoint
-        stride = max(seg_len, max_start // 6)
-        start = (offset_idx * stride + k_i * 733) % max_start
+        r_idx = seen_round.get(dom, 0)
+        seen_round[dom] = r_idx + 1
+        slot_idx = (offset_idx % n_offsets) * n_rounds + r_idx
+        if len(buf) >= slots_per_dom * seg_len:
+            slot_span = len(buf) // slots_per_dom
+            start = slot_idx * slot_span
+        else:
+            # Fallback for tiny synthetic unit-test buffers where total length < slots * seg_len
+            max_start = len(buf) - seg_len
+            if max_start <= 0:
+                raise ValueError(f"Split '{dom}' ({len(buf)} B) shorter than seg_len={seg_len}")
+            start = int((slot_idx * max_start) // max(1, slots_per_dom - 1))
         segs.append((dom, buf[start : start + seg_len]))
     return segs
 

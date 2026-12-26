@@ -311,7 +311,7 @@ def eval_on_fmnist_stream(
                 else:
                     dy = -err  # gradient of CE = p - one_hot
                     gW2 = np.outer(h, dy)
-                    dh = dy @ state["W2"].T
+                    dh = dy @ (state["W2"] + aux["fast2"]).T
                     db1 = dh * (pre > 0.0).astype(np.float32)
                     gW1 = np.outer(x, db1)
                     grads = {"W1": gW1, "b1": db1, "W2": gW2, "b2": dy}
@@ -343,8 +343,17 @@ def eval_on_etth1_stream(
     seed: int = 0,
     timeout_s: int = 12,
     max_steps: int | None = None,
+    feedback_delay: int = 6,
 ) -> dict[str, float]:
-    """Stream real chronological ETTh1 sensor data (zero future leakage); returns MSE & MAE."""
+    """Stream real chronological ETTh1 sensor data; returns MSE & MAE.
+
+    `feedback_delay` defaults to `6` (matching `ETTh1`'s 6h forecast horizon) so the ground-truth
+    label `y_seq[t] = z[t + 6]` is ONLY revealed at step `t + feedback_delay` (strict real-world
+    causality; zero immediate-target persistence leak). Pass `feedback_delay=0` only for
+    diagnostic reward-hacking audits.
+    """
+    if feedback_delay < 0:
+        raise ValueError(f"feedback_delay must be >= 0, got {feedback_delay}")
     n = len(x_seq) if max_steps is None else min(len(x_seq), max_steps)
     d_in = int(x_seq.shape[1])
     d_out = int(y_seq.shape[1])
@@ -357,6 +366,8 @@ def eval_on_etth1_stream(
 
     sq_errs: list[float] = []
     abs_errs: list[float] = []
+    pending_buf: list[tuple[np.ndarray, np.ndarray]] = []
+    update_step = 0
     prev_handler = signal.signal(signal.SIGALRM, _alarm_handler)
     signal.alarm(timeout_s)
     try:
@@ -366,21 +377,34 @@ def eval_on_etth1_stream(
             pre = x @ state["W1"] + state["b1"]
             h = np.maximum(0.0, pre)
             pred = h @ state["W2"] + state["b2"] + h @ aux["fast2"]
-            err = target - pred
-            sq_errs.append(float(np.mean(err * err)))
-            abs_errs.append(float(np.mean(np.abs(err))))
-            aux["step_scalar"][0] = float(t + 1)
-            if island == "backprop_free":
-                fn(state, x, pre, h, pred, err, B_fb, aux)
-            else:
-                # MSE gradient scaled cleanly by 2/d_out
-                dy = (-2.0 / float(d_out)) * err
-                gW2 = np.outer(h, dy)
-                dh = dy @ state["W2"].T
-                db1 = dh * (pre > 0.0).astype(np.float32)
-                gW1 = np.outer(x, db1)
-                grads = {"W1": gW1, "b1": db1, "W2": gW2, "b2": dy}
-                fn(state, grads, opt_pack, t + 1, x, h, pre, err, aux)
+            err_now = target - pred
+            sq_errs.append(float(np.mean(err_now * err_now)))
+            abs_errs.append(float(np.mean(np.abs(err_now))))
+
+            pending_buf.append((x, target))
+            if len(pending_buf) > feedback_delay:
+                xd, yd = pending_buf.pop(0)
+                if feedback_delay == 0:
+                    pre_d, h_d, pred_d, err_d = pre, h, pred, err_now
+                else:
+                    # Recompute current-parameter forward pass on the matured sample `(xd, yd)`
+                    pre_d = xd @ state["W1"] + state["b1"]
+                    h_d = np.maximum(0.0, pre_d)
+                    pred_d = h_d @ state["W2"] + state["b2"] + h_d @ aux["fast2"]
+                    err_d = yd - pred_d
+                update_step += 1
+                aux["step_scalar"][0] = float(update_step)
+                if island == "backprop_free":
+                    fn(state, xd, pre_d, h_d, pred_d, err_d, B_fb, aux)
+                else:
+                    # MSE gradient scaled cleanly by 2/d_out
+                    dy = (-2.0 / float(d_out)) * err_d
+                    gW2 = np.outer(h_d, dy)
+                    dh = dy @ (state["W2"] + aux["fast2"]).T
+                    db1 = dh * (pre_d > 0.0).astype(np.float32)
+                    gW1 = np.outer(xd, db1)
+                    grads = {"W1": gW1, "b1": db1, "W2": gW2, "b2": dy}
+                    fn(state, grads, opt_pack, update_step, xd, h_d, pre_d, err_d, aux)
             if ((t + 1) & 127) == 0:
                 _check_finite_bounded(state)
         _check_finite_bounded(state)
@@ -394,6 +418,70 @@ def eval_on_etth1_stream(
         "mean_mae": float(np.mean(abs_errs)),
         "early_mse": float(np.mean(sq_errs[:k])),
         "late_mse": float(np.mean(sq_errs[-k:])),
+        "feedback_delay": int(feedback_delay),
+        "updates_applied": int(update_step),
+    }
+
+
+def eval_etth1_reference_baselines(
+    x_seq: np.ndarray,
+    y_seq: np.ndarray,
+    feedback_delay: int = 6,
+    max_steps: int | None = None,
+    rls_forgetting: float = 0.995,
+    rls_ridge: float = 10.0,
+) -> dict[str, dict[str, float]]:
+    """Reference non-neural baselines for ETTh1: causal persistence, leaked 1h-lag diagnostic, and causal Online RLS."""
+    n = len(x_seq) if max_steps is None else min(len(x_seq), max_steps)
+    xs = x_seq[:n]
+    ys = y_seq[:n]
+    # Causal 6h persistence: predict z[t + 6] = z[t] for [HUFL(0), MUFL(2), OT(6)]
+    z_now = xs[:, [0, 2, 6]]
+    err_persist = ys - z_now
+    # Diagnostic leaked 1h-lag persistence: y_hat(t) = y(t - 1) = z[t + 5] (impossible in real life!)
+    err_leaked = ys[1:] - ys[:-1]
+
+    # Strict delayed-feedback linear Online RLS (with bias term)
+    d_in = int(xs.shape[1]) + 1
+    d_out = int(ys.shape[1])
+    W = np.zeros((d_in, d_out), dtype=np.float64)
+    P = np.eye(d_in, dtype=np.float64) / float(rls_ridge)
+    buf: list[tuple[np.ndarray, np.ndarray]] = []
+    sq_rls: list[float] = []
+    abs_rls: list[float] = []
+    for t in range(n):
+        phi = np.append(xs[t].astype(np.float64), 1.0)
+        pred = phi @ W
+        err_now = ys[t].astype(np.float64) - pred
+        sq_rls.append(float(np.mean(err_now * err_now)))
+        abs_rls.append(float(np.mean(np.abs(err_now))))
+        buf.append((phi, ys[t].astype(np.float64)))
+        if len(buf) > feedback_delay:
+            phi_d, yd = buf.pop(0)
+            p_phi = P @ phi_d
+            denom = rls_forgetting + float(phi_d @ p_phi)
+            k_gain = p_phi / denom
+            err_d = yd - phi_d @ W
+            W += np.outer(k_gain, err_d)
+            P = (P - np.outer(k_gain, p_phi)) / rls_forgetting
+            # Mild numerical symmetrization
+            if (t & 255) == 0:
+                P = 0.5 * (P + P.T)
+
+    return {
+        "causal_6h_persistence": {
+            "mean_mse": float(np.mean(err_persist * err_persist)),
+            "mean_mae": float(np.mean(np.abs(err_persist))),
+        },
+        "diagnostic_leaked_1h_lag": {
+            "mean_mse": float(np.mean(err_leaked * err_leaked)),
+            "mean_mae": float(np.mean(np.abs(err_leaked))),
+        },
+        "online_linear_rls": {
+            "mean_mse": float(np.mean(sq_rls)),
+            "mean_mae": float(np.mean(abs_rls)),
+            "feedback_delay": int(feedback_delay),
+        },
     }
 
 
@@ -434,7 +522,7 @@ def eval_on_robot_arm_ood(
                 else:
                     dy = -err
                     gW2 = np.outer(h, dy)
-                    dh = dy @ state["W2"].T
+                    dh = dy @ (state["W2"] + aux["fast2"]).T
                     db1 = dh * (pre > 0.0).astype(np.float32)
                     gW1 = np.outer(x, db1)
                     grads = {"W1": gW1, "b1": db1, "W2": gW2, "b2": dy}

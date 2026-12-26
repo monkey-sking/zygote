@@ -152,13 +152,27 @@ class _OnlineAdamByteMLP:
         return bpb
 
 
-def _build_stream_sequence(corpora: dict[str, bytes], seg_len: int, offset_idx: int) -> list[tuple[str, bytes]]:
+def _build_stream_sequence(
+    corpora: dict[str, bytes], seg_len: int, offset_idx: int, total_offsets: int = 4
+) -> list[tuple[str, bytes]]:
+    """Build strictly non-overlapping 2-round domain stream across `offset_idx in 0..total_offsets-1`."""
     order = ["Python", "Markdown_EN", "JSON", "Chinese_Prose", "Python", "JSON", "Markdown_EN", "Chinese_Prose"]
-    segs = []
-    for k_i, name in enumerate(order):
+    segs: list[tuple[str, bytes]] = []
+    seen_round: dict[str, int] = {}
+    slots_per_dom = total_offsets * 2
+    for name in order:
         buf = corpora[name]
-        start = (offset_idx * 1800 + k_i * 512) % max(1, len(buf) - seg_len)
-        segs.append((name, buf[start : start + seg_len]))
+        # Reserve first 2,048 B of Python strictly for FrozenPretrainedByteMLP pretraining (zero test overlap)
+        base_offset = 2048 if name == "Python" and len(buf) > 2048 + slots_per_dom * seg_len else 0
+        usable = buf[base_offset:]
+        r_idx = seen_round.get(name, 0)
+        seen_round[name] = r_idx + 1
+        slot_idx = offset_idx * 2 + r_idx
+        slot_span = len(usable) // slots_per_dom
+        if slot_span < seg_len:
+            raise ValueError(f"Corpus '{name}' ({len(usable)} B usable) too small for {slots_per_dom} disjoint {seg_len}B slices")
+        start = slot_idx * slot_span
+        segs.append((name, usable[start : start + seg_len]))
     return segs
 
 

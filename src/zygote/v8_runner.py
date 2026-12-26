@@ -254,7 +254,8 @@ def _eval_induction_cases(
         mods = {
             "zygote_v8_seq": ZygoteSeq(dna=dna, use_assoc=True, seed=idx, shared_assoc_basis=assoc_basis),
             "zygote_v8_no_assoc": ZygoteSeq(dna=dna, use_assoc=False, seed=idx, shared_assoc_basis=assoc_basis),
-            "online_backprop_gru": OnlineBackpropGRU(d_emb=32, d_hid=96, lr=tuned["gru_lr"], bptt_len=12, update_every=4, seed=idx),
+            # Fair 1-shot rebind: update_every=1 so GRU always gets to step on the mutation byte before learn=False probe
+            "online_backprop_gru": OnlineBackpropGRU(d_emb=32, d_hid=96, lr=tuned["gru_lr"], bptt_len=12, update_every=1, seed=idx),
             "online_adam_mlp": OnlineAdamSharedMLP(lr=tuned["mlp_lr"], taus=taus, seed=idx),
             "adaptive_ppm5": AdaptivePPMByteLM(max_order=5, decay=tuned["ppm_decay"]),
             "zygote_v7_short4b": _V7ShortWindowAdapter(v7_proj, seed=idx),
@@ -317,7 +318,8 @@ def _eval_mutation_cases(
         mods = {
             "zygote_v8_seq": ZygoteSeq(dna=dna, use_assoc=True, seed=idx, shared_assoc_basis=assoc_basis),
             "zygote_v8_no_assoc": ZygoteSeq(dna=dna, use_assoc=False, seed=idx, shared_assoc_basis=assoc_basis),
-            "online_backprop_gru": OnlineBackpropGRU(d_emb=32, d_hid=96, lr=tuned["gru_lr"], bptt_len=12, update_every=4, seed=idx),
+            # Fair 1-shot rebind: update_every=1 so GRU always gets to step on the mutation byte before learn=False probe
+            "online_backprop_gru": OnlineBackpropGRU(d_emb=32, d_hid=96, lr=tuned["gru_lr"], bptt_len=12, update_every=1, seed=idx),
             "online_adam_mlp": OnlineAdamSharedMLP(lr=tuned["mlp_lr"], taus=taus, seed=idx),
             "adaptive_ppm5": AdaptivePPMByteLM(max_order=5, decay=tuned["ppm_decay"]),
         }

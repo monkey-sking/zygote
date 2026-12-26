@@ -1,4 +1,38 @@
-# Zygote v0.1
+# Zygote — An AI-Assisted Continual-Learning & Local-Plasticity Testbed on Apple MLX
+
+> **Author & Methodology Disclosure**: I am a 15-year game designer (not an ML PhD) who built this 9-iteration (`v0.1 → v0.9.1`) experimental testbed on Apple Silicon (`M5 Pro` / MLX) in collaboration with AI coding agents, then ran pre-release adversarial code audits (including independent read-only reviews by **Claude Code** and **Codex**). We are **not** claiming to beat backpropagation in general. The most useful result in this repository is a **reproducible failure mode** — plus the exact ablations, archived candidate programs, and code fixes that survived scrutiny.
+
+### Headline Finding (`v0.9.1` 5-Seed Causality Audit)
+
+In `v0.9`, an LLM-mutated zero-backprop rule (`g1_b_3_gem`) appeared to cut 6-hour-ahead `ETTh1` forecasting MSE more than in half (`0.466` vs `Adam 1.016`). A pre-release code audit caught a subtle bug in `eval_on_etth1_stream`: labels `y_t = z[t + 6]` were revealed immediately at step `t` (`feedback_delay=0`) instead of 6 hours later (`feedback_delay=6`). Enforcing strict causal `feedback_delay=6` across 5 unseen seeds (`201..205`):
+- `g1_b_3_gem` collapses **6.17×** (`0.466 ± 0.022 → 2.877 ± 0.112`, right at naive 6h persistence `2.903`).
+- `Tuned Adam` (`1.016 → 1.034`), `Continual Backprop` (*Nature* 2024, `1.018 → 1.050`), and linear `Online RLS` (`1.002 → 1.093`) barely move.
+- Re-ranking all 44 archived candidates on `val` under `feedback_delay=6` reverts **both** islands to simple hand-written seed rules.
+
+![Post-v0.9 5-Seed Causality Audit](results/v9_1_causality_audit.png)
+
+### What Held Up vs. What Failed (Honest Summary Across `v0.1 → v0.9.1`)
+
+- **Genuinely solid / reproducible**:
+  1. **`v0.9.1` feedback-timing reversal** ([v9_1_causality_audit.json](results/v9_1_causality_audit.json)): automated rule search readily latches onto subtle evaluation-protocol bugs unless causality is regression-tested.
+  2. **`v0.5.1` fair-crucible negative result** ([v5_crucible.py](src/zygote/v5_crucible.py)): hand-tuned bio-inspired heuristics lost to clean `plain_sparse_delta` (`+16.5 pp`) and `StandardAdamMLP` once confounders were removed.
+  3. **Apple Silicon `COL_DIM=32` `mx.block_masked_mm` microbenchmark** (`v0.4 / v0.5`): `4.1×–5.7×` speedup over masked dense `w * mask` and `1.6×–1.9×` over dense at `N=4,096`.
+  4. **Constrained outer-loop search & in-repo ablations (`v0.1–v0.8`)**: experience-driven pruning beats random pruning on synthetic twins (`v0.1–v0.2`), and fixed-RAM associative fast weights improve repeated-pattern prediction over online neural baselines on our self-contained in-repo corpus (`v0.8`), while classic unbounded `Adaptive PPM-5` remains stronger overall.
+- **Explicit caveats & post-audit code fixes landed in `v0.9.1`**:
+  - Genome sizes (`832 B`, `72 B`, `40 B`) measure **evolved search-parameter encodings**, NOT full runtime weights/projections/optimizer RAM.
+  - Pre-release external audits caught `v0.7`/`v0.8` test-slice byte overlaps, `v0.8` GRU `update_every=4` unfairness in 1-shot rebind, `v0.9` Island B dropping `aux["fast2"]` in `dh`, and `v0.9` `fast2` baseline asymmetry; **all of those code bugs are now fixed and covered by unit tests** (`67 passed`), while historical tables below retain their original run numbers with explicit caveats rather than silently rewriting history.
+
+### Quickstart (Zero Private Dependencies)
+
+```bash
+uv sync --extra dev
+uv run pytest -v
+uv run python -m zygote.v9_evolve --audit-causality   # Reproduces the 5-seed ETTh1 delay=0 vs delay=6 audit
+```
+
+---
+
+## Zygote v0.1 (Historical Iteration Log)
 
 A bio-developmental neural architecture built natively on **Apple MLX** (`M5 Pro` unified memory).
 
@@ -308,9 +342,9 @@ Chart: [results/v5_crucible.png](results/v5_crucible.png) · Metrics: [results/v
 
 ---
 
-## Zygote v0.6 — Final Scientific Report: Zero-Loophole Evolutionary Discovery of Local Plasticity Laws ([v6_evolved_plasticity.py](src/zygote/v6_evolved_plasticity.py))
+## Zygote v0.6 — Disjoint-Split Evolutionary Search Over Local Plasticity Equations ([v6_evolved_plasticity.py](src/zygote/v6_evolved_plasticity.py))
 
-Removes every hand-tuned heuristic threshold, embeds the `v0.5.1` champions **bit-for-bit identically at the origin (`z = 0`)**, enforces strict **disjoint Train / Val / 5-Seed Held-Out Test / OOD** splits (verified by unit tests), and lets `Sep-CMA-ES` discover compact local plasticity equations directly.
+Removes hand-tuned heuristic thresholds, embeds the `v0.5.1` baselines bit-for-bit identically at the origin (`z = 0`), enforces disjoint Train / Val / 5-Seed Held-Out Test splits, and lets `Sep-CMA-ES` optimize coefficients inside a constrained local plasticity equation family.
 
 ### Quickstart (`v0.6`)
 
@@ -320,18 +354,18 @@ uv run python -m zygote.studio_export --results-dir results --out-html studio/zy
 uv run pytest -v
 ```
 
-### 1. Discovered Mathematical Laws (Readable Gene Translation)
+### 1. Found Mathematical Equations (Readable Gene Translation)
 
-#### A. Graph Plasticity Law (**`72 B` DNA**, `18` float32 genes; origin == `plain_sparse_delta`)
+#### A. Graph Plasticity Equation (**`72 B` search-parameter genome**, `18` float32 genes; origin == `plain_sparse_delta`)
 
 ```text
 ΔW_ij = M_block · [ +1.249·x_i·(e_j^+)^1.22  - 1.631·x_i·(e_j^-)^0.94  + 0.299·x_i·y_j ]
-shield_ij = 1.0                                      # evolution turned complex stiffness shield OFF
-sleep: W ← (1 - 0.044)·W + 0.183·tanh(1.31·W)       # evolution discovered bistable attractor sharpening!
+shield_ij = 1.0                                      # search turned stiffness shield OFF
+sleep: W ← (1 - 0.044)·W + 0.183·tanh(1.31·W)       # found within constrained rule family
 row_norm_cap = 3.07, gain_rec = 1.33, hop1_leak = 0.072
 ```
 
-- **Key insight**: Evolution **discarded** our hand-coded stiffness shield (`prot = 0.0`) and **invented** a smooth 1-line **bistable synaptic consolidation map** (`0.956·W + 0.183·tanh(1.31·W)`) paired with asymmetric superlinear write (`(e^+)^1.22`), stronger erase (`-1.631`), and gentle Hebbian anchoring (`+0.299·x_i·y_j`).
+- **Key insight**: Within the parameterized update family, outer-loop search turned our hand-coded stiffness shield off (`prot = 0.0`) and selected a smooth **bistable synaptic consolidation map** (`0.956·W + 0.183·tanh(1.31·W)`) paired with asymmetric write (`(e^+)^1.22`), stronger erase (`-1.631`), and gentle Hebbian anchoring (`+0.299·x_i·y_j`).
 
 #### B. Control Plasticity Law (**`60 B` DNA**, `15` float32 genes; locked `4 → 128 ReLU → 2`; origin == `frozen_rf_nlms`)
 
@@ -370,16 +404,16 @@ turnover_rate = 0                                    # evolution turned metaboli
 | **`frozen_rf_nlms`** (origin baseline) | `0.5115` | `0.5370 ± 0.0219` | **`0.020 ms/st`** | `0` |
 | **`online_rls`** (linear only) | `0.5707` | `0.6065 ± 0.0301` | `0.016 ms/st` | `0` |
 
-### Final Scientific Conclusion (`v0.1 → v0.6`)
+### Historical Note (`v0.1 → v0.6`, with Post-Audit Caveats)
 
-The project hypothesis (**compact evolved DNA + local zero-backprop plasticity on native block-sparse microcircuits**) is **confirmed under strict zero-loophole validation** — with one crucial twist revealed by `v0.5.1 → v0.6`:
-1. **Hand-tuned bio-heuristics lose to clean math (`v0.5.1`)**, **but outer-loop evolution over smooth local equations crushes both hand-tuned heuristics AND strong gradient baselines (`v0.6`)**:
-   - On 6-domain continual 2-hop composition: **`+27.0 pp`** mean accuracy and **`+78.0 pp`** Domain-1 retention over `plain_sparse_delta` (`97.0%` vs `70.0%`, `90.7%` vs `12.7%`) using a **`72 B` evolved plasticity law**.
-   - On 120-regime strongly nonlinear control (locked `4 → 128 ReLU → 2`): **`−15.7%` lower MSE and `2.0×` faster** than val-tuned *Nature* 2024 `ContinualBackpropMLP`, and **`−18.3%` lower MSE and `1.4×` faster** than `StandardAdamMLP`, using a **`60 B` evolved FA + preconditioned NLMS law** with zero weight transport and zero backprop.
-2. **Real hardware advantage**: `COL_DIM=32` `mx.block_masked_mm` achieves **`4.11×–5.72×`** speedup over `w * mask` and **`1.60×–1.87×`** over dense at `N=4,096`.
-3. **Clear boundary conditions (never overclaim)**:
+Under disjoint held-out synthetic seeds (noting small baseline tuning grids and settled-window MSE reporting in control):
+1. **Hand-tuned bio-heuristics lost to clean math (`v0.5.1`), while outer-loop parameter search over smooth local equations outperformed the origin and fixed baseline configs on these synthetic tasks (`v0.6`)**:
+   - On 6-domain continual 2-hop composition: **`+27.0 pp`** mean accuracy and **`+78.0 pp`** Domain-1 retention over `plain_sparse_delta` (`97.0%` vs `70.0%`, `90.7%` vs `12.7%`) using an `18`-gene (`72 B` parameter encoding) update rule.
+   - On 120-regime nonlinear control (settled second half of each regime, locked `4 → 128 ReLU → 2`): **`−15.7%` lower settled MSE** than `ContinualBackpropMLP` (`rr=1e-4`) and **`−18.3%` lower** than `StandardAdamMLP`.
+2. **Hardware microbenchmark**: `COL_DIM=32` `mx.block_masked_mm` achieves **`4.11×–5.72×`** speedup over `w * mask` and **`1.60×–1.87×`** over dense at `N=4,096`.
+3. **Clear boundary conditions**:
    - Append-only text-fragment retrieval (`LongMemEval`) belongs to Vector RAG, not `Zygote`.
-   - Unbounded bistable sleep sharpening (`tanh`) trades late-stage plasticity on OOD `10`-domain `N=2048` mutations (`25%` vs `100%`)—the clearest open target for future `v0.7` (evolving a state-dependent sharpening schedule or bounded attractor depth on mixed 6/10-domain curricula).
+   - Unbounded bistable sleep sharpening (`tanh`) trades late-stage plasticity on OOD `10`-domain `N=2048` mutations (`25%` vs `100%`).
 
 Chart: [results/v6_evolved_law.png](results/v6_evolved_law.png) · Metrics: [results/v6_metrics.json](results/v6_metrics.json) · Offline Studio (Tabs 1–9): [studio/zygote_studio.html](studio/zygote_studio.html)
 
@@ -424,6 +458,8 @@ All baselines were fairly tuned on disjoint `val_seeds` (`Adam lr=0.01`, `CBP lr
 | **`Tuned Adam MLP` (`lr=0.01`)** | `0.1408` | `0.1466 ± 0.0377` | `5.63 N·m` | `22.6 st` | `29,736 Hz` | `16.5 KB` |
 | **`Frozen Pretrained MLP`** | `0.3531` | `0.3369 ± 0.0746` | `8.91 N·m` | `24.7 st` | `87,025 Hz` | `5.5 KB` |
 
+*Honest boundary note (`v0.7` Goal 2):* `v7_robot_arm.py` evaluates online i.i.d. state-torque inverse-dynamics regression against raw-feature MLPs and linear `OnlineRLS`; it does **not** yet benchmark closed-loop trajectory tracking stability or known-kinematics physical regressors (e.g., Slotine-Li linear-in-parameters adaptive control).
+
 ### 3. Goal 3 — Real Multi-Domain Non-Stationary Byte Stream (`Python / Markdown EN / JSON / Chinese Prose`, [v7_real_stream.py](src/zygote/v7_real_stream.py))
 
 Zero pretraining, streaming byte-by-byte online adaptation across 3 disjoint corpus offsets (`val`-tuned `OnlineAdamByteMLP lr=0.005`):
@@ -456,7 +492,9 @@ W_assoc: c_neg=1+1.58·tanh(1.35·||e⁻||), lr+=(2.50,2.17,0.82), lr-=0.99, cap
 gates: assoc=(0.90,0.57,0.68), temp=1.09, surp_boost=0.12
 ```
 
-### 1. Eval A — Real Multi-Domain Non-Stationary Byte Stream (`3 × 8 × 1,536 B = 36,840` test bytes)
+### 1. Eval A — Self-Contained In-Repo Multi-Domain Byte Stream (`3 × 8 × 1,536 B = 36,840` test bytes)
+
+> *Audit note (`v0.8`)*: Corpora are drawn from this repository's own source/docs/JSON files (not an external public corpus). In the archived `v0.8` run below, `train/val/test` splits were strictly disjoint (`256 B` guard gap), but the 3 test offsets shared `5,609 / 36,840` (`15.2%`) duplicate byte positions inside `test`, and `OnlineBackpropGRU` used `update_every=4` during the `n=20` 1-shot rebind probe (where `100%` meant `20/20` `P(new) > P(old)`, while first-encounter mutation BPB favored `PPM-5 5.356` vs `ZygoteSeq 5.702`). Both test-offset overlap and `update_every=1` rebind fairness have been fixed in `v8_seq.py` / `v8_runner.py` with a zero-overlap regression test.
 
 All baselines were fairly tuned on the disjoint `val` split (`OnlineBackpropGRU lr=0.004, BPTT=12`, `OnlineAdamSharedMLP lr=0.003`, `AdaptivePPMByteLM decay=0.995`). `OnlineBackpropGRU` analytical BPTT gradients are verified against `float64` central finite differences (`< 1%`) across every gate.
 
@@ -488,6 +526,8 @@ Charts: [results/v8_seq_bpb.png](results/v8_seq_bpb.png) · [results/v8_inductio
 ---
 
 ## Zygote v0.9 (`Zygote-Evolve`) — Symbolic Learning-Law Discovery on Real Public Benchmarks
+
+> **⚠️ Critical Post-`v0.9` Causality Correction (see `v0.9.1` Audit below):** The original `v0.9` `ETTh1` numbers below (`0.4394` for `g1_b_3_gem`) were measured under `feedback_delay=0` (revealing `y_t = z[t+6]` immediately after step `t`, before predicting `t+1`). Under strict real-world causality (`feedback_delay=6`), `g1_b_3_gem` collapses **6.34×** from `0.4394 → 2.7842` (worse than `Tuned Adam` `1.0284` and `Tuned CBP` `1.0459`), proving that the LLM evolver silently **reward-hacked the immediate-feedback leak** via its aggressive `aux["fast2"]` Kaczmarz readout. The original `v0.9` table is preserved below strictly as a transparent audit trail alongside the `v0.9.1` causal re-evaluation.
 
 A miniature `ShinkaEvolve` / `FunSearch` programmatic evolution engine ([v9_datasets.py](src/zygote/v9_datasets.py), [v9_sandbox.py](src/zygote/v9_sandbox.py), [v9_evolve.py](src/zygote/v9_evolve.py)) evaluating **44/44 AST-validated executable Python update rules** (`8` seeds + **`12` real `Gemini.app` Carbon mutations** + `24` structural variants; Gen-2 combined dispatch `ebaae5` yielded `0` parseable candidates and is logged honestly in [v9_evolve_archive.json](results/v9_evolve_archive.json)) across two strictly isolated islands:
 
@@ -558,6 +598,39 @@ def optimizer_step(params, grads, opt_state, step, x, h, pre, err, aux):
 *Honest verdict:* `Fast-Decay RMSProp (β2=0.95)` holds **#1** on `Fashion-MNIST` (`49.15%`) and zero-shot OOD `2-Link Manipulator` (`0.2000`) — confirming that fast second-moment decay is a formidable baseline on non-stationary streams. However, on **real-world non-stationary hourly sensor forecasting (`ETTh1` unseen future 6 months)**, `Gemini.app`'s **strict zero-backprop symbolic discovery `g1_b_3_gem`** cut MSE nearly **in half** (`0.4394` vs `Fast-RMSProp 0.8012`, `Adam 1.0126`, `Lion 1.0702`, `CBP 1.0150`), and the ablation confirms `aux["fast2"]` dual-timescale Kaczmarz readout (`0.4394 → 0.7672` when removed) is the exact driver of that gain. On Island B, `g1_g_0_gem` beat `Adam`, `Lion`, and `CBP` on `ETTh1` (`0.7716`) and `OOD Arm` (`0.2153`), while `no_fast2` slightly boosted `Fashion-MNIST` (`48.84% → 49.53%`) at the expense of `ETTh1` (`0.7716 → 0.8017`).
 
 Charts & Archive: [results/v9_symbolic_discovery.png](results/v9_symbolic_discovery.png) · [results/v9_metrics.json](results/v9_metrics.json) · [results/v9_evolve_archive.json](results/v9_evolve_archive.json)
+
+---
+
+## Zygote v0.9.1 — Post-`v0.9` Causality Audit (`5` Seeds): How `delay=0` Inverted Rule Rankings on `ETTh1`
+
+Before publishing `v0.9`, a pre-release code audit of [v9_sandbox.py](src/zygote/v9_sandbox.py) caught a temporal-causality bug in `eval_on_etth1_stream`:
+
+- `ETTh1` predicts `horizon = 6` hours ahead (`y_t = z[t + 6]`), so in reality `y_t` cannot be observed until hour `t + 6` (`feedback_delay = 6`).
+- Original `v0.9` revealed `y_t = z[t + 6]` immediately at step `t` (`feedback_delay = 0`), right before step `t + 1` asked for `z[t + 7]`. Under `delay = 0`, a trivial leaked 1h-lag echo (`y_hat(t) = y(t - 1) = z[t + 5]`) achieves **`MSE = 0.2546`** (versus **`2.9030`** for true causal 6h persistence `y_hat(t) = z[t]`).
+- Under `delay = 0`, search selected update rules (`g1_b_3_gem`, `g1_g_0_gem`) that heavily exploited the broken immediate-feedback protocol (combining aggressive readout updates with `aux["fast2"]`), whereas low-`lr` gradient baselines could not exploit the 1-step leak. Note that removing `fast2` alone does **not** fix `g1_b_3_gem` under `delay = 6` (`2.925 ± 0.091`) — its aggressive `W2` step size itself fails once feedback is delayed.
+
+We patched `eval_on_etth1_stream` to enforce **`feedback_delay: int = 6` by default**, fixed Island B hidden gradients to backpropagate through `(W2 + fast2).T`, froze the historical `v0.9` archive at [results/v9_evolve_archive_v09_frozen.json](results/v9_evolve_archive_v09_frozen.json), added regression tests (`67 passed`), and ran a **5-seed (`201..205`)** causal re-evaluation (`uv run python -m zygote.v9_evolve --audit-causality`):
+
+| Model (`ETTh1` unseen test, `4,300` future hours, `5` seeds `201..205`) | Original `delay=0` (Leaky) | **Strict Causal `delay=6` (↓)** | Collapse Ratio |
+| :--- | :---: | :---: | :---: |
+| **`Tuned Adam`** (`lr=0.0015`, backprop) | `1.0161 ± 0.0072` | **`1.0338 ± 0.0076`** | `1.02×` |
+| **`Tuned Continual BP`** (*Nature* 2024, `lr=0.004, rr=2e-4`) | `1.0184 ± 0.0032` | **`1.0495 ± 0.0042`** | `1.03×` |
+| **`Causal Island B`** (`seed_b_fast_adam`, re-selected on `val` w/ `d=6`) | `1.0192 ± 0.0043` | `1.0859 ± 0.0041` | `1.07×` |
+| **`Online Linear RLS`** (causal linear time-series baseline) | `1.0018` | `1.0929` | `1.09×` |
+| **`Tuned Fast RMSProp`** (`lr=0.0015, β2=0.95`) | `0.9069 ± 0.0084` | `1.1044 ± 0.0073` | `1.22×` |
+| **`Tuned Lion`** (`lr=6e-4, 0.85/0.95`) | `1.0921 ± 0.0146` | `1.1187 ± 0.0147` | `1.02×` |
+| **`Frozen RF + NLMS`** (`lr=0.05`, 0-BP) | `1.0640 ± 0.0204` | `1.2364 ± 0.0200` | `1.16×` |
+| **`Causal Island A`** (`seed_a_signed_homeo_fa`, re-selected on `val` w/ `d=6`, 0-BP) | `0.9437 ± 0.0135` | `1.3015 ± 0.0166` | `1.38×` |
+| **`v0.9 Island B`** (`g1_g_0_gem`, `delay=0`-selected) | `0.7744 ± 0.0075` | `1.3299 ± 0.0221` | `1.72×` |
+| **`v0.9 Island A`** (`g1_b_3_gem`, `delay=0`-selected, 0-BP) | **`0.4660 ± 0.0221`** | **`2.8774 ± 0.1121`** | **`6.17×`** |
+| **`v0.9 Island A (no fast2 ablation)`** | `0.7760 ± 0.0213` | `2.9245 ± 0.0912` | `3.77×` |
+| *Reference: Causal 6h Persistence (`y_hat = z[t]`)* | — | *`2.9030`* | — |
+| *Reference: Diagnostic Leaked 1h-Lag (`y_hat(t) = y(t-1)`)* | *`0.2546`* | — | — |
+
+**Honest takeaway (`v0.9.1`):** Under strict `feedback_delay=6`, re-ranking all 44 archived candidates on the joint `FMNIST + ETTh1` validation score reverts **both** islands to clean hand-written seed rules (`seed_a_signed_homeo_fa`, `seed_b_fast_adam`), and standard slow-integrating backprop (`Tuned Adam 1.034`, `Tuned CBP 1.050`) plus linear `Online RLS (1.093)` outperform the selected zero-backprop representatives (`1.236–1.302`) on delayed-feedback forecasting. Notice also that in `v0.9`, evolved rules had access to `aux["fast2"]` while baselines did not (`champion_no_fast2` in the ablation above isolates that effect), and the AST sandbox is a best-effort static + source check rather than a formal proof of zero weight transport.
+
+Audit Chart & Data: [results/v9_1_causality_audit.png](results/v9_1_causality_audit.png) · [results/v9_1_causality_audit.json](results/v9_1_causality_audit.json) · [results/v9_evolve_archive_v09_frozen.json](results/v9_evolve_archive_v09_frozen.json)
+
 
 
 

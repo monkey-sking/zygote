@@ -135,3 +135,34 @@ def test_baselines_smoke_and_ppm_adaptation() -> None:
     assert float(np.mean(b_mlp[-40:])) < float(np.mean(b_mlp[:40]))
     assert float(np.mean(b_ppm[-40:])) < float(np.mean(b_ppm[:40]))
     assert ppm.n_entries() > 20
+
+
+def test_v8_multidomain_test_offsets_zero_overlap() -> None:
+    """Verify the 3 test offsets in `build_multidomain_stream` share 0 byte positions per domain."""
+    from zygote.v8_seq import build_multidomain_stream
+
+    # Synthetic non-repeating byte corpora so each slice has a unique exact position
+    rng = np.random.default_rng(2028)
+    seg_len = 256
+    n_offsets = 3
+    n_rounds = 2
+    buf_len = seg_len * n_offsets * n_rounds + 512
+    split = {
+        dom: rng.integers(0, 256, size=buf_len, dtype=np.uint8).tobytes()
+        for dom in ("Python", "Markdown_EN", "JSON", "Chinese_Prose")
+    }
+    # Check exact start intervals by computing them identically to build_multidomain_stream
+    seen_ranges: dict[str, list[tuple[int, int]]] = {d: [] for d in split}
+    for off in range(n_offsets):
+        segs = build_multidomain_stream(split, seg_len=seg_len, offset_idx=off, n_rounds=n_rounds, n_offsets=n_offsets)
+        assert len(segs) == 4 * n_rounds
+        for dom, chunk in segs:
+            assert len(chunk) == seg_len
+            pos = split[dom].find(chunk)
+            assert pos >= 0
+            seen_ranges[dom].append((pos, pos + seg_len))
+    for dom, intervals in seen_ranges.items():
+        intervals.sort()
+        for (a0, b0), (a1, b1) in zip(intervals, intervals[1:]):
+            assert b0 <= a1, f"Overlap in {dom}: [{a0},{b0}) vs [{a1},{b1})"
+
